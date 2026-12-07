@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <g transform="translate(14 14) scale(0.78125)">
+    <polygon points="64,10 114,38 64,66 14,38" fill="#3B82F6" fill-opacity="0.22" stroke="#3B82F6" stroke-width="5" stroke-linejoin="round"/>
+    <polygon points="14,38 64,66 64,118 14,90" fill="#6366F1" fill-opacity="0.18" stroke="#6366F1" stroke-width="5" stroke-linejoin="round"/>
+    <polygon points="114,38 64,66 64,118 114,90" fill="#0EA5E9" fill-opacity="0.28" stroke="#0EA5E9" stroke-width="5" stroke-linejoin="round"/>
+    <line x1="64" y1="10" x2="64" y2="66" stroke="#3B82F6" stroke-width="3" stroke-dasharray="4 4" opacity="0.7"/>
+    <line x1="14" y1="90" x2="64" y2="66" stroke="#6366F1" stroke-width="3" stroke-dasharray="4 4" opacity="0.7"/>
+    <line x1="114" y1="90" x2="64" y2="66" stroke="#0EA5E9" stroke-width="3" stroke-dasharray="4 4" opacity="0.7"/>
+    <circle cx="64" cy="10" r="4.5" fill="#3B82F6"/>
+    <circle cx="114" cy="38" r="4.5" fill="#0EA5E9"/>
+    <circle cx="14" cy="38" r="4.5" fill="#6366F1"/>
+    <circle cx="64" cy="66" r="5" fill="#38BDF8"/>
+    <circle cx="64" cy="118" r="4.5" fill="#0EA5E9"/>
+  </g>
+</svg>

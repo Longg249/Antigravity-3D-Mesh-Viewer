@@ -1,0 +1,12 @@
+{
+  "name": "mesh-viewer",
+  "displayName": "3D Mesh Viewer",
+  "description": "Fast interactive 3D viewer for .3mf and .stl files inside Antigravity with smooth orbit rotate, zoom, pan, shading modes, and model inspection.",
+  "version": "1.0.2",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Mở 3D Mesh Viewer để xem file .stl / .3mf",
+    "Mở file .3mf hoặc .stl trong thư mục hiện tại",
+    "Xem preview và kích thước model 3D"
+  ]
+}

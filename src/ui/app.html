@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Mesh Viewer</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app">
+    <div id="viewport"></div>
+
+    <!-- Top Floating Toolbar -->
+    <header class="toolbar" id="toolbar">
+      <div class="toolbar-group">
+        <button id="btn-open" class="btn btn-primary" title="Open local .stl or .3mf file (Ctrl+O)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span>Open</span>
+        </button>
+        <input type="file" id="file-input" accept=".stl,.3mf" hidden />
+
+        <button id="btn-browse" class="btn" title="Browse .stl / .3mf files on disk">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          <span>Files</span>
+        </button>
+
+        <div class="file-pill" id="file-pill" title="Current model">
+          <span class="file-ext" id="file-ext">3D</span>
+          <span class="file-name" id="file-name">No model loaded</span>
+        </div>
+      </div>
+
+      <div class="toolbar-group">
+        <div class="segmented" role="group" aria-label="Shading mode">
+          <button class="seg-btn active" data-mode="solid" title="Solid shaded (S)">Solid</button>
+          <button class="seg-btn" data-mode="wireframe" title="Wireframe (W)">Wire</button>
+          <button class="seg-btn" data-mode="both" title="Solid + Wireframe">Both</button>
+          <button class="seg-btn" data-mode="xray" title="X-Ray translucent (X)">X-Ray</button>
+        </div>
+
+        <div class="divider"></div>
+
+        <button id="btn-grid" class="btn icon-btn active" title="Toggle build plate grid (G)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+        </button>
+        <button id="btn-axes" class="btn icon-btn active" title="Toggle XYZ axes (A)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="12" x2="12" y2="3"/><line x1="12" y1="12" x2="20" y2="17"/><line x1="12" y1="12" x2="4" y2="17"/></svg>
+        </button>
+        <button id="btn-spin" class="btn icon-btn" title="Auto-rotate (Space)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/><polyline points="21 3 21 9 15 9"/></svg>
+        </button>
+        <button id="btn-fit" class="btn icon-btn" title="Fit / Reset camera (R or F)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- File Browser Popover -->
+    <aside class="browser-panel hidden" id="browser-panel">
+      <div class="browser-header">
+        <span class="browser-title">Open from Disk</span>
+        <button id="btn-close-browser" class="btn icon-btn" title="Close">&times;</button>
+      </div>
+      <form class="path-form" id="path-form">
+        <input type="text" id="path-input" placeholder="Paste path to .stl / .3mf or folder..." spellcheck="false" />
+        <button type="submit" class="btn btn-primary">Go</button>
+      </form>
+      <div class="quick-dirs" id="quick-dirs"></div>
+      <div class="file-list" id="file-list">
+        <div class="empty-list">Click a folder or enter a path above</div>
+      </div>
+    </aside>
+
+    <!-- Empty State / Drop Prompt -->
+    <div class="empty-state" id="empty-state">
+      <div class="empty-card">
+        <svg class="empty-icon" width="44" height="44" viewBox="0 0 128 128" fill="none">
+          <polygon points="64,12 114,40 64,68 14,40" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/>
+          <polygon points="14,40 64,68 64,116 14,88" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/>
+          <polygon points="114,40 64,68 64,116 114,88" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/>
+        </svg>
+        <h2>Drop a <code>.3mf</code> or <code>.stl</code> file here</h2>
+        <p>Left-drag to rotate &middot; Scroll to zoom &middot; Right-drag to pan</p>
+        <div class="empty-actions">
+          <button id="btn-empty-open" class="btn btn-primary">Choose File</button>
+          <button id="btn-empty-browse" class="btn">Browse Folders</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Drag & Drop Overlay -->
+    <div class="drop-overlay hidden" id="drop-overlay">
+      <div class="drop-box">Drop <strong>.3mf</strong> or <strong>.stl</strong> to load</div>
+    </div>
+
+    <!-- Loading Overlay -->
+    <div class="loading-overlay hidden" id="loading-overlay">
+      <div class="spinner"></div>
+      <div id="loading-text">Loading model...</div>
+    </div>
+
+    <!-- Error Toast -->
+    <div class="toast hidden" id="toast"></div>
+
+    <!-- Bottom-left Model Stats HUD -->
+    <div class="hud-stats hidden" id="hud-stats">
+      <div class="stat">
+        <span class="stat-label">Size (mm)</span>
+        <span class="stat-value" id="stat-size">—</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Triangles</span>
+        <span class="stat-value" id="stat-tris">—</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Parts</span>
+        <span class="stat-value" id="stat-parts">—</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">File</span>
+        <span class="stat-value" id="stat-file">—</span>
+      </div>
+    </div>
+
+    <!-- Bottom-right Camera Presets -->
+    <div class="cam-presets" id="cam-presets">
+      <button class="cam-btn" data-view="iso" title="Isometric (1)">Iso</button>
+      <button class="cam-btn" data-view="front" title="Front (2)">Front</button>
+      <button class="cam-btn" data-view="back" title="Back (3)">Back</button>
+      <button class="cam-btn" data-view="left" title="Left (4)">Left</button>
+      <button class="cam-btn" data-view="right" title="Right (5)">Right</button>
+      <button class="cam-btn" data-view="top" title="Top (6)">Top</button>
+      <button class="cam-btn" data-view="bottom" title="Bottom (7)">Bot</button>
+    </div>
+  </div>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>
