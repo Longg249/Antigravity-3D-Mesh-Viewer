@@ -1,72 +1,105 @@
 # Antigravity 3D Mesh Viewer (`.3mf` / `.stl`)
 
-Fast, lightweight, native 3D viewer for **`.3mf`** and **`.stl`** files built for **Google Antigravity** (both **Antigravity IDE** center editor tabs and **Antigravity Plugin / MCP App** side pane & sidebar).
-
-## Features
-
-- **Click-to-open in Center Editor Tab (Antigravity IDE)**: Clicking any `.3mf` or `.stl` file in Explorer opens it directly in the editor tab (`priority: default`), retains camera state across tab switches, and auto-reloads when the file changes on disk.
-- **Native Antigravity MCP App Plugin**: Open from the left sidebar (**3D Viewer**), side pane **`+`** menu, or ask the agent to open any `.3mf` / `.stl` file path.
-- **Ultra-Fast Custom Zero-DOM Parsers**:
-  - **`.stl`**: Binary & ASCII (handles malformed `"solid "` binary headers and trailing padding bytes). Parses 200k triangles in ~20 ms.
-  - **`.3mf`**: Standard 3MF + **3MF Production Extension** (Bambu Studio, OrcaSlicer, MakerWorld, PrusaSlicer `p:path` external `.model` parts), XML namespace prefixes, transforms, and base materials/color groups. Filters ZIP entries to only decompress `.model` files (skipping heavy preview PNGs/gcode).
-- **Smooth 60 FPS Viewport**:
-  - Orbit rotate (left-drag), zoom (scroll), pan (right-drag).
-  - Shading modes: `Solid`, `Wire`, `Both`, `X-Ray`, plus `Flat / Smooth` CAD toggle (`N`).
-  - **Point-to-Point Measurement (`M`)**: click any 2 surface points for exact 3D distance `d` and `ΔX / ΔY / ΔZ` in `mm`.
-  - **Section Cut / Cross-Section (`C`)**: interactive `Z / X / Y` slicing plane with live `mm` readout and `Flip` toggle to inspect internal walls & clearances.
-  - **Parts Inspector (`P`)**: list all parts in multi-object `.3mf` files, show/hide individual parts, or click a part to focus.
-  - **Volume, PLA Weight & PNG Snapshot**: exact mesh volume (`cm³`), estimated PLA weight (`g`), and 1-click PNG screenshot export.
-  - Camera presets: `Iso` (`1`), `Front` (`2`), `Back` (`3`), `Left` (`4`), `Right` (`5`), `Top` (`6`), `Bottom` (`7`), Reset/Fit (`R`/`F`), Auto-rotate (`Space`), Grid (`G`), Axes (`A`).
-  - Auto-syncs with Antigravity Light/Dark theme, on-demand rendering (0% idle GPU), and adaptive drag resolution for huge meshes.
+Trình xem mô hình 3D tốc độ cao cho định dạng **`.3mf`** và **`.stl`**, tích hợp trực tiếp vào **Google Antigravity** (hỗ trợ cả **tab giữa của Antigravity IDE** lẫn **Plugin MCP App** trên sidebar / side pane).
 
 ---
 
-## Quick Install
+## Tính năng nổi bật
 
-### Windows (PowerShell)
+- **Mở trực tiếp trong tab giữa Antigravity IDE**:
+  - Nhấn thẳng vào bất kỳ file `.3mf` hoặc `.stl` nào trong **Explorer**, **cửa sổ Chat**, hoặc `Ctrl+Click` từ **Terminal** là mở ngay trình xem 3D ở tab giữa.
+  - Tự động reload model khi file trên ổ cứng thay đổi; giữ nguyên góc xoay khi chuyển qua lại giữa các tab.
+- **Tích hợp sẵn Antigravity Plugin (MCP App)**:
+  - Mở nhanh từ **Sidebar bên trái** (**3D Viewer**), nút **`+`** ở side pane, hoặc yêu cầu trực tiếp trong khung chat.
+  - Hỗ trợ kéo thả (Drag & Drop), chọn file cục bộ và duyệt nhanh thư mục.
+- **Tốc độ mở file cực nhanh (Custom Zero-DOM Parser)**:
+  - **`.stl`**: Hỗ trợ cả Binary & ASCII (xử lý tốt cả file Binary STL có header `"solid "` hoặc dư byte padding cuối file). Parse 200.000 tam giác chỉ ~20 ms.
+  - **`.3mf`**: Hỗ trợ chuẩn 3MF + **3MF Production Extension** (Bambu Studio, OrcaSlicer, MakerWorld, PrusaSlicer với các part rời `p:path`), namespace XML, ma trận biến đổi và bảng màu vật liệu. Tự động lọc ZIP bỏ qua ảnh preview/gcode thừa để mở tức thì.
+- **Xoay/zoom mượt 60 FPS**:
+  - Render theo nhu cầu (0% GPU khi đứng yên), không dùng `backdrop-filter`, tối ưu backface culling và tự động giảm độ phân giải tạm khi xoay file siêu nặng rồi trả lại nét căng khi thả chuột.
+- **Bộ công cụ kiểm tra chuẩn CAD / In 3D**:
+  - **Đo khoảng cách 2 điểm (`M`)**: Nhấn 2 điểm bất kỳ trên bề mặt model để xem khoảng cách `d (mm)` kèm `ΔX · ΔY · ΔZ`.
+  - **Cắt mặt cắt (`C`)**: Thanh trượt cắt theo trục `Z / X / Y` hiển thị cao độ thực (`mm`) và nút **Flip** lật chiều cắt để soi kết cấu bên trong.
+  - **Quản lý chi tiết — Parts (`P`)**: Xem danh sách từng part trong file `.3mf` nhiều chi tiết, ẩn/hiện từng part hoặc nhấn vào để zoom thẳng tới chi tiết đó.
+  - **Thống kê thực tế**: Hiển thị kích thước `X × Y × Z (mm)`, thể tích (`cm³`), ước tính trọng lượng nhựa **PLA (`~g`)**, số tam giác, số part và thời gian parse.
+  - **Chế độ hiển thị linh hoạt**: `Solid`, `Wire`, `Both`, `X-Ray`, chuyển nhanh **CAD Flat / Smooth (`N`)**, nền **Sáng / Tối (`B`)** và xuất ảnh **PNG**.
+
+---
+
+## Thao tác & Phím tắt
+
+| Thao tác / Phím | Chức năng |
+| --- | --- |
+| **Chuột trái + kéo** | Xoay mô hình (Orbit) |
+| **Cuộn chuột** | Phóng to / Thu nhỏ (Zoom) |
+| **Chuột phải + kéo** | Di chuyển khung nhìn (Pan) |
+| **`M`** | Bật / tắt đo khoảng cách 2 điểm (Measure) |
+| **`C`** | Bật / tắt cắt mặt cắt (Section Cut) |
+| **`P`** | Mở / đóng danh sách chi tiết (Parts) |
+| **`B`** | Chuyển nền Sáng / Tối (Light / Dark) |
+| **`N`** | Chuyển chế độ bóng CAD `Flat` / `Smooth` |
+| **`S` / `W` / `X`** | Chế độ `Solid` / `Wireframe` / `X-Ray` |
+| **`G` / `A`** | Bật / tắt lưới build plate / trục tọa độ XYZ |
+| **`Space`** | Bật / tắt tự động xoay |
+| **`R` hoặc `F`** | Căn giữa / Reset góc nhìn |
+| **`1` – `7`** | Góc nhìn nhanh: `Iso`, `Front`, `Back`, `Left`, `Right`, `Top`, `Bottom` |
+| **`Ctrl + O`** | Mở file `.3mf` / `.stl` từ máy |
+| **`Esc`** | Thoát chế độ Đo / Cắt mặt cắt |
+
+---
+
+## Cài đặt nhanh
+
+Tải mã nguồn hoặc bản đóng gói mới nhất tại trang **[GitHub Releases](https://github.com/Longg249/Antigravity-3D-Mesh-Viewer/releases)**.
+
+### Cài 1-click (khuyên dùng)
+
+**Windows (PowerShell):**
 ```powershell
 .\install.ps1
 ```
 
-### macOS / Linux
+**macOS / Linux:**
 ```bash
 chmod +x install.sh && ./install.sh
 ```
 
-### Manual Install
+> Sau khi cài xong, tắt mở lại **Antigravity IDE** 1 lần để nạp extension tab giữa.
 
-1. **Antigravity IDE Center-Tab Extension (`.vsix`)**:
+### Cài thủ công
+
+1. **Extension mở tab giữa cho Antigravity IDE (`.vsix`)**:
    ```bash
    antigravity-ide --install-extension release/local.mesh-viewer-ide-1.1.1.vsix --force
    ```
-   Then restart Antigravity IDE (or press `F1` → `Developer: Reload Window`).
+   Hoặc trong Antigravity IDE: mở mục **Extensions** (`Ctrl+Shift+X`) → biểu tượng `...` → **Install from VSIX...** → chọn file `.vsix` trong thư mục `release/`.
 
-2. **Antigravity MCP App Plugin**:
-   Extract `release/mesh-viewer-plugin-1.1.1.zip` to:
-   - Windows: `%USERPROFILE%\.gemini\config\plugins\mesh-viewer\`
-   - macOS / Linux: `~/.gemini/config/plugins/mesh-viewer/`
+2. **Plugin MCP App cho Antigravity**:
+   Giải nén `release/mesh-viewer-plugin-1.1.1.zip` vào thư mục:
+   - **Windows**: `%USERPROFILE%\.gemini\config\plugins\mesh-viewer\`
+   - **macOS / Linux**: `~/.gemini/config/plugins/mesh-viewer/`
 
-   Antigravity discovers the plugin automatically (no restart required).
+   Antigravity sẽ tự nhận diện plugin ngay mà không cần khởi động lại.
 
 ---
 
-## Development & Building from Source
+## Build từ mã nguồn (dành cho lập trình viên)
 
-Requires **Node.js 20+**.
+Yêu cầu **Node.js 20+**.
 
 ```bash
 npm install
-npm run build            # Builds dist/app.html (single-file UI) and dist/server.mjs (MCP server)
-node scripts/pack-vsix.mjs   # Packages dist/local.mesh-viewer-ide-<version>.vsix
+npm run build                 # Build dist/app.html (single-file UI) và dist/server.mjs (MCP server)
+node scripts/pack-vsix.mjs    # Đóng gói file .vsix trong thư mục dist/
 ```
 
-Run parser tests & benchmarks:
+Chạy bộ test & benchmark parser:
 ```bash
 node --experimental-strip-types scripts/test-parsers.mjs
 ```
 
-> **Note for Marketplace Publishing**: Before publishing to Open VSX or VS Code Marketplace, update `"publisher"` in `ide-extension/package.json` from `"local"` to your own publisher ID and re-run `node scripts/pack-vsix.mjs`.
+---
 
-## License
+## Giấy phép
 
-MIT — see [LICENSE](./LICENSE).
+Phát hành theo giấy phép **MIT** — xem chi tiết tại [LICENSE](./LICENSE).
