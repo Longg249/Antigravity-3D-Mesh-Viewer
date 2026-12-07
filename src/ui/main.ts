@@ -58,6 +58,9 @@ const btnMeasure = document.getElementById('btn-measure')!;
 const btnCut = document.getElementById('btn-cut')!;
 const btnParts = document.getElementById('btn-parts')!;
 const btnFlat = document.getElementById('btn-flat')!;
+const btnBg = document.getElementById('btn-bg')!;
+const iconSun = document.getElementById('icon-sun')!;
+const iconMoon = document.getElementById('icon-moon')!;
 const btnShot = document.getElementById('btn-shot')!;
 const measureBar = document.getElementById('measure-bar')!;
 const measureReadout = document.getElementById('measure-readout')!;
@@ -154,6 +157,7 @@ let currentBounds = new THREE.Box3();
 let currentShading: ShadingMode = 'solid';
 let isFlatShading = true;
 let isLightTheme = false;
+let manualBgOverride: 'light' | 'dark' | null = null;
 let currentDir: string | null = null;
 let currentFileName = 'model';
 let mcpConnected = false;
@@ -201,10 +205,16 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function updateThemeColors(theme?: string) {
+function updateThemeColors(theme?: string, isManual = false) {
+  if (!isManual && manualBgOverride) {
+    theme = manualBgOverride;
+  }
   isLightTheme = theme === 'light';
   document.documentElement.setAttribute('data-theme', isLightTheme ? 'light' : 'dark');
   scene.background = new THREE.Color(isLightTheme ? 0xf4f6f9 : 0x111318);
+  iconSun.classList.toggle('hidden', isLightTheme);
+  iconMoon.classList.toggle('hidden', !isLightTheme);
+  btnBg.classList.toggle('active', isLightTheme);
   const mainColor = isLightTheme ? 0x2563eb : 0x3b82f6;
   const subColor = isLightTheme ? 0xcbd5e1 : 0x334155;
   const visible = gridHelper.visible;
@@ -1092,6 +1102,14 @@ btnFlat.addEventListener('click', () => {
   applyShadingMode(currentShading);
 });
 
+// Light / Dark background toggle
+function toggleBackgroundTheme() {
+  const next: 'light' | 'dark' = isLightTheme ? 'dark' : 'light';
+  manualBgOverride = next;
+  updateThemeColors(next, true);
+}
+btnBg.addEventListener('click', toggleBackgroundTheme);
+
 // PNG Snapshot
 btnShot.addEventListener('click', () => takeSnapshot());
 
@@ -1173,6 +1191,9 @@ window.addEventListener('keydown', (e) => {
       break;
     case 'n':
       btnFlat.click();
+      break;
+    case 'b':
+      toggleBackgroundTheme();
       break;
     case 'r':
     case 'f':
