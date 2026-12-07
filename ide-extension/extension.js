@@ -108,6 +108,12 @@ class MeshEditorProvider {
   }
 }
 
+function isMeshUri(uri) {
+  if (!uri) return false;
+  const p = (uri.fsPath || uri.path || '').toLowerCase();
+  return p.endsWith('.stl') || p.endsWith('.3mf');
+}
+
 function activate(context) {
   const provider = new MeshEditorProvider(context);
   context.subscriptions.push(
@@ -116,6 +122,49 @@ function activate(context) {
       supportsMultipleEditorsPerDocument: false,
     }),
   );
+
+  // Intercept .stl / .3mf files opened as text/binary tabs (e.g. clicked from Chat panel or Terminal)
+  // and immediately reopen them in our 3D Mesh Viewer custom editor in the same center tab group.
+  const redirecting = new Set();
+
+  const redirectTabToMeshViewer = async (tab) => {
+    const input = tab && tab.input;
+    if (!(input instanceof vscode.TabInputText)) return;
+    const uri = input.uri;
+    if (!isMeshUri(uri)) return;
+
+    const key = uri.toString();
+    if (redirecting.has(key)) return;
+    redirecting.add(key);
+
+    try {
+      const viewColumn = tab.group ? tab.group.viewColumn : vscode.ViewColumn.Active;
+      await vscode.commands.executeCommand('vscode.openWith', uri, 'meshViewer.editor', {
+        viewColumn,
+        preview: false,
+      });
+      await vscode.window.tabGroups.close(tab, true);
+    } catch {
+      // Ignore if tab was already closed or cannot be redirected
+    } finally {
+      setTimeout(() => redirecting.delete(key), 800);
+    }
+  };
+
+  context.subscriptions.push(
+    vscode.window.tabGroups.onDidChangeTabs((event) => {
+      for (const tab of event.opened) {
+        void redirectTabToMeshViewer(tab);
+      }
+    }),
+  );
+
+  // Also check if an already-open text/binary tab for .stl/.3mf is active at startup
+  for (const group of vscode.window.tabGroups.all) {
+    if (group.activeTab) {
+      void redirectTabToMeshViewer(group.activeTab);
+    }
+  }
 }
 
 function deactivate() {}

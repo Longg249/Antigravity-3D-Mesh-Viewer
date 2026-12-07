@@ -34,12 +34,12 @@ chmod +x install.sh && ./install.sh
 
 1. **Antigravity IDE Center-Tab Extension (`.vsix`)**:
    ```bash
-   antigravity-ide --install-extension release/local.mesh-viewer-ide-1.0.3.vsix --force
+   antigravity-ide --install-extension release/local.mesh-viewer-ide-1.0.4.vsix --force
    ```
    Then restart Antigravity IDE (or press `F1` → `Developer: Reload Window`).
 
 2. **Antigravity MCP App Plugin**:
-   Extract `release/mesh-viewer-plugin-1.0.3.zip` to:
+   Extract `release/mesh-viewer-plugin-1.0.4.zip` to:
    - Windows: `%USERPROFILE%\.gemini\config\plugins\mesh-viewer\`
    - macOS / Linux: `~/.gemini/config/plugins/mesh-viewer/`
 
