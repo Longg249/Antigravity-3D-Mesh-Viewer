@@ -11,9 +11,12 @@ Fast, lightweight, native 3D viewer for **`.3mf`** and **`.stl`** files built fo
   - **`.3mf`**: Standard 3MF + **3MF Production Extension** (Bambu Studio, OrcaSlicer, MakerWorld, PrusaSlicer `p:path` external `.model` parts), XML namespace prefixes, transforms, and base materials/color groups. Filters ZIP entries to only decompress `.model` files (skipping heavy preview PNGs/gcode).
 - **Smooth 60 FPS Viewport**:
   - Orbit rotate (left-drag), zoom (scroll), pan (right-drag).
-  - Shading modes: `Solid`, `Wire`, `Both`, `X-Ray`.
+  - Shading modes: `Solid`, `Wire`, `Both`, `X-Ray`, plus `Flat / Smooth` CAD toggle (`N`).
+  - **Point-to-Point Measurement (`M`)**: click any 2 surface points for exact 3D distance `d` and `ΔX / ΔY / ΔZ` in `mm`.
+  - **Section Cut / Cross-Section (`C`)**: interactive `Z / X / Y` slicing plane with live `mm` readout and `Flip` toggle to inspect internal walls & clearances.
+  - **Parts Inspector (`P`)**: list all parts in multi-object `.3mf` files, show/hide individual parts, or click a part to focus.
+  - **Volume, PLA Weight & PNG Snapshot**: exact mesh volume (`cm³`), estimated PLA weight (`g`), and 1-click PNG screenshot export.
   - Camera presets: `Iso` (`1`), `Front` (`2`), `Back` (`3`), `Left` (`4`), `Right` (`5`), `Top` (`6`), `Bottom` (`7`), Reset/Fit (`R`/`F`), Auto-rotate (`Space`), Grid (`G`), Axes (`A`).
-  - Model HUD: real-world dimensions `X × Y × Z (mm)`, triangle count, part count, file size & parse time.
   - Auto-syncs with Antigravity Light/Dark theme, on-demand rendering (0% idle GPU), and adaptive drag resolution for huge meshes.
 
 ---
@@ -34,12 +37,12 @@ chmod +x install.sh && ./install.sh
 
 1. **Antigravity IDE Center-Tab Extension (`.vsix`)**:
    ```bash
-   antigravity-ide --install-extension release/local.mesh-viewer-ide-1.0.4.vsix --force
+   antigravity-ide --install-extension release/local.mesh-viewer-ide-1.1.0.vsix --force
    ```
    Then restart Antigravity IDE (or press `F1` → `Developer: Reload Window`).
 
 2. **Antigravity MCP App Plugin**:
-   Extract `release/mesh-viewer-plugin-1.0.4.zip` to:
+   Extract `release/mesh-viewer-plugin-1.1.0.zip` to:
    - Windows: `%USERPROFILE%\.gemini\config\plugins\mesh-viewer\`
    - macOS / Linux: `~/.gemini/config/plugins/mesh-viewer/`
 

@@ -336,6 +336,7 @@ function extractFastInt(xml: string, start: number, end: number, key: string): n
 interface Fast3mfObject {
   geometry?: THREE.BufferGeometry;
   color: number;
+  name?: string;
   components?: Array<{ objectId: string; path: string; matrix: THREE.Matrix4 }>;
 }
 
@@ -441,6 +442,7 @@ function parseSingleModelXml(xml: string, modelPath: string, colorCounter: { idx
 
     const objTag = xml.slice(objOpen.start, objOpen.end + 1);
     const id = getAttr(objTag, 'id');
+    const objName = getAttr(objTag, 'name') || undefined;
     const pid = getAttr(objTag, 'pid');
     const pindex = parseInt(getAttr(objTag, 'pindex') || '0', 10) || 0;
     const groupColors = pid ? colorGroups.get(pid) : undefined;
@@ -542,7 +544,7 @@ function parseSingleModelXml(xml: string, modelPath: string, colorCounter: { idx
           geo.setAttribute('position', new THREE.BufferAttribute(verts.subarray(0, vLen), 3));
           geo.setIndex(new THREE.BufferAttribute(indices.subarray(0, tLen), 1));
           geo.computeVertexNormals();
-          objects.set(id, { geometry: geo, color: objColor });
+          objects.set(id, { geometry: geo, color: objColor, name: objName });
         }
       } else {
         // Check for <components>
@@ -567,7 +569,7 @@ function parseSingleModelXml(xml: string, modelPath: string, colorCounter: { idx
             }
             cPos = cOpen.end + 1;
           }
-          objects.set(id, { components: comps, color: objColor });
+          objects.set(id, { components: comps, color: objColor, name: objName });
         }
       }
     }
@@ -657,14 +659,18 @@ export function parse3MF(buffer: ArrayBuffer): THREE.Group {
     if (!def) return null;
 
     if (def.geometry) {
-      return new THREE.Mesh(def.geometry, getMaterial(def.color));
+      const mesh = new THREE.Mesh(def.geometry, getMaterial(def.color));
+      if (def.name) mesh.name = def.name;
+      return mesh;
     }
     if (def.components && def.components.length > 0) {
       const group = new THREE.Group();
+      if (def.name) group.name = def.name;
       for (const comp of def.components) {
         const child = buildObject(comp.path, comp.objectId, depth + 1);
         if (child) {
           child.applyMatrix4(comp.matrix);
+          if (def.name && !child.name) child.name = def.name;
           group.add(child);
         }
       }

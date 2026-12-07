@@ -504,6 +504,168 @@ html, body, #app {
   color: var(--text-primary);
 }
 
+/* Measure Banner */
+#viewport.measuring {
+  cursor: crosshair !important;
+}
+
+.measure-bar {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 22;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: var(--surface-glass);
+  border: 1px solid var(--accent);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.24);
+  white-space: nowrap;
+}
+
+.measure-badge {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: #fff;
+}
+
+#measure-readout {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+/* Section Cut Panel */
+.cut-panel {
+  position: absolute;
+  right: 10px;
+  bottom: 48px;
+  z-index: 22;
+  width: 270px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: var(--surface-glass);
+  border: 1px solid var(--border-primary);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.24);
+}
+
+.cut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.cut-title {
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.cut-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cut-slider-row input[type="range"] {
+  flex: 1;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.cut-value {
+  min-width: 66px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+/* Parts Inspector Panel */
+.parts-panel {
+  position: absolute;
+  top: 56px;
+  right: 10px;
+  z-index: 24;
+  width: 260px;
+  max-height: calc(100vh - 140px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--surface-glass);
+  border: 1px solid var(--border-primary);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+.parts-list {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.part-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 7px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.part-row:hover {
+  background: var(--bg-tertiary);
+  border-color: var(--border-primary);
+}
+
+.part-row.dimmed {
+  opacity: 0.45;
+}
+
+.part-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.part-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.part-eye {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 4px;
+  font-size: 11px;
+}
+
+.part-eye:hover {
+  background: var(--bg-primary);
+  color: var(--text-primary);
+}
+
 .hidden {
   display: none !important;
 }

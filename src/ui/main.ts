@@ -54,6 +54,25 @@ const btnGrid = document.getElementById('btn-grid')!;
 const btnAxes = document.getElementById('btn-axes')!;
 const btnSpin = document.getElementById('btn-spin')!;
 const btnFit = document.getElementById('btn-fit')!;
+const btnMeasure = document.getElementById('btn-measure')!;
+const btnCut = document.getElementById('btn-cut')!;
+const btnParts = document.getElementById('btn-parts')!;
+const btnFlat = document.getElementById('btn-flat')!;
+const btnShot = document.getElementById('btn-shot')!;
+const measureBar = document.getElementById('measure-bar')!;
+const measureReadout = document.getElementById('measure-readout')!;
+const btnMeasureClear = document.getElementById('btn-measure-clear')!;
+const btnMeasureClose = document.getElementById('btn-measure-close')!;
+const cutPanel = document.getElementById('cut-panel')!;
+const cutSlider = document.getElementById('cut-slider') as HTMLInputElement;
+const cutValueEl = document.getElementById('cut-value')!;
+const btnCutFlip = document.getElementById('btn-cut-flip')!;
+const btnCutClose = document.getElementById('btn-cut-close')!;
+const partsPanel = document.getElementById('parts-panel')!;
+const partsTitle = document.getElementById('parts-title')!;
+const partsListEl = document.getElementById('parts-list')!;
+const btnPartsAll = document.getElementById('btn-parts-all')!;
+const btnPartsClose = document.getElementById('btn-parts-close')!;
 const fileExtEl = document.getElementById('file-ext')!;
 const fileNameEl = document.getElementById('file-name')!;
 const filePillEl = document.getElementById('file-pill')!;
@@ -69,6 +88,7 @@ const loadingText = document.getElementById('loading-text')!;
 const toastEl = document.getElementById('toast')!;
 const hudStats = document.getElementById('hud-stats')!;
 const statSize = document.getElementById('stat-size')!;
+const statVol = document.getElementById('stat-vol')!;
 const statTris = document.getElementById('stat-tris')!;
 const statParts = document.getElementById('stat-parts')!;
 const statFile = document.getElementById('stat-file')!;
@@ -132,10 +152,29 @@ scene.add(axesHelper);
 let currentModelRoot: THREE.Group | null = null;
 let currentBounds = new THREE.Box3();
 let currentShading: ShadingMode = 'solid';
+let isFlatShading = true;
 let isLightTheme = false;
 let currentDir: string | null = null;
+let currentFileName = 'model';
 let mcpConnected = false;
 let toastTimer: number | null = null;
+
+// Parts state
+let modelMeshes: THREE.Mesh[] = [];
+
+// Measure state
+let isMeasuring = false;
+const measurePoints: THREE.Vector3[] = [];
+const measureGroup = new THREE.Group();
+scene.add(measureGroup);
+const raycaster = new THREE.Raycaster();
+let pointerDownPos = { x: 0, y: 0 };
+
+// Section Cut state
+let cutActive = false;
+let cutAxis: 'x' | 'y' | 'z' = 'z';
+let cutFlipped = false;
+const clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 10000);
 
 // Stored original materials per mesh so switching shading modes preserves .3mf colors
 const originalMaterials = new WeakMap<THREE.Mesh, THREE.Material | THREE.Material[]>();
@@ -220,7 +259,7 @@ function disposeCurrentModel() {
 
 function applyShadingMode(mode: ShadingMode) {
   currentShading = mode;
-  document.querySelectorAll('.seg-btn').forEach((btn) => {
+  document.querySelectorAll('.seg-btn[data-mode]').forEach((btn) => {
     btn.classList.toggle('active', (btn as HTMLElement).dataset.mode === mode);
   });
 
@@ -234,6 +273,9 @@ function applyShadingMode(mode: ShadingMode) {
   }
   wireOverlays.length = 0;
 
+  const activePlanes = cutActive ? [clipPlane] : [];
+  const activeSide = cutActive ? THREE.DoubleSide : THREE.FrontSide;
+
   currentModelRoot.traverse((obj) => {
     if (!(obj as THREE.Mesh).isMesh) return;
     const mesh = obj as THREE.Mesh;
@@ -244,10 +286,19 @@ function applyShadingMode(mode: ShadingMode) {
       mesh.material = orig;
       const list = Array.isArray(orig) ? orig : [orig];
       for (const m of list) {
-        if ('wireframe' in m) (m as THREE.MeshStandardMaterial).wireframe = false;
+        if ('wireframe' in m) (m as THREE.MeshPhongMaterial).wireframe = false;
+        if ('flatShading' in m) {
+          const pm = m as THREE.MeshPhongMaterial;
+          if (pm.flatShading !== isFlatShading) {
+            pm.flatShading = isFlatShading;
+            pm.needsUpdate = true;
+          }
+        }
         m.transparent = false;
         m.opacity = 1;
         m.depthWrite = true;
+        m.side = activeSide;
+        m.clippingPlanes = activePlanes;
       }
       if (mode === 'both') {
         const wireGeo = new THREE.WireframeGeometry(mesh.geometry);
@@ -255,6 +306,7 @@ function applyShadingMode(mode: ShadingMode) {
           color: isLightTheme ? 0x0f172a : 0xe2e8f0,
           transparent: true,
           opacity: 0.25,
+          clippingPlanes: activePlanes,
         });
         const lines = new THREE.LineSegments(wireGeo, wireMat);
         mesh.add(lines);
@@ -264,17 +316,19 @@ function applyShadingMode(mode: ShadingMode) {
       mesh.material = new THREE.MeshBasicMaterial({
         color: isLightTheme ? 0x2563eb : 0x60a5fa,
         wireframe: true,
+        clippingPlanes: activePlanes,
       });
     } else if (mode === 'xray') {
       mesh.material = new THREE.MeshPhongMaterial({
         color: isLightTheme ? 0x2563eb : 0x38bdf8,
         specular: 0x222222,
         shininess: 25,
-        flatShading: true,
+        flatShading: isFlatShading,
         transparent: true,
         opacity: 0.32,
         depthWrite: false,
         side: THREE.DoubleSide,
+        clippingPlanes: activePlanes,
       });
     }
   });
@@ -331,6 +385,229 @@ function fitCameraToModel(preset: CameraPreset = 'iso') {
   controls.update();
 }
 
+function computeMeshVolumeMm3(mesh: THREE.Mesh): number {
+  const geo = mesh.geometry;
+  const pos = geo.attributes.position;
+  if (!pos) return 0;
+  const idx = geo.index;
+  const arr = pos.array;
+  let vol6 = 0;
+
+  if (idx) {
+    const indices = idx.array;
+    for (let i = 0; i < indices.length; i += 3) {
+      const a = indices[i] * 3;
+      const b = indices[i + 1] * 3;
+      const c = indices[i + 2] * 3;
+      const ax = arr[a], ay = arr[a + 1], az = arr[a + 2];
+      const bx = arr[b], by = arr[b + 1], bz = arr[b + 2];
+      const cx = arr[c], cy = arr[c + 1], cz = arr[c + 2];
+      vol6 += ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx);
+    }
+  } else {
+    for (let i = 0; i < arr.length; i += 9) {
+      const ax = arr[i], ay = arr[i + 1], az = arr[i + 2];
+      const bx = arr[i + 3], by = arr[i + 4], bz = arr[i + 5];
+      const cx = arr[i + 6], cy = arr[i + 7], cz = arr[i + 8];
+      vol6 += ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx);
+    }
+  }
+  const scaleDet = Math.abs(mesh.matrixWorld.determinant());
+  return (Math.abs(vol6) / 6) * (Number.isFinite(scaleDet) && scaleDet > 0 ? scaleDet : 1);
+}
+
+function clearMeasurement() {
+  measurePoints.length = 0;
+  while (measureGroup.children.length > 0) {
+    const child = measureGroup.children.pop()!;
+    if ((child as THREE.Mesh).geometry) (child as THREE.Mesh).geometry.dispose();
+    const mat = (child as THREE.Mesh).material;
+    if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
+    else if (mat) mat.dispose();
+  }
+  measureReadout.textContent = 'Click 2 points on the model to measure distance (mm)';
+  requestRender();
+}
+
+function setMeasureMode(active: boolean) {
+  isMeasuring = active;
+  btnMeasure.classList.toggle('active', active);
+  measureBar.classList.toggle('hidden', !active);
+  viewport.classList.toggle('measuring', active);
+  if (!active) clearMeasurement();
+}
+
+function updateMeasurementVisuals() {
+  while (measureGroup.children.length > 0) {
+    const child = measureGroup.children.pop()!;
+    if ((child as THREE.Mesh).geometry) (child as THREE.Mesh).geometry.dispose();
+    const mat = (child as THREE.Mesh).material;
+    if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
+    else if (mat) mat.dispose();
+  }
+
+  const size = new THREE.Vector3();
+  currentBounds.getSize(size);
+  const markerRadius = Math.max(0.4, Math.max(size.x, size.y, size.z) * 0.012);
+
+  for (const pt of measurePoints) {
+    const sphere = new THREE.Mesh(
+      new THREE.SphereGeometry(markerRadius, 14, 14),
+      new THREE.MeshBasicMaterial({ color: 0xf97316, depthTest: false }),
+    );
+    sphere.renderOrder = 999;
+    sphere.position.copy(pt);
+    measureGroup.add(sphere);
+  }
+
+  if (measurePoints.length === 1) {
+    measureReadout.textContent = 'Point 1 set — click 2nd point on the model';
+  } else if (measurePoints.length === 2) {
+    const [p1, p2] = measurePoints;
+    const lineGeo = new THREE.BufferGeometry().setFromPoints([p1, p2]);
+    const lineMat = new THREE.LineBasicMaterial({ color: 0xf97316, depthTest: false });
+    const line = new THREE.Line(lineGeo, lineMat);
+    line.renderOrder = 998;
+    measureGroup.add(line);
+
+    const dist = p1.distanceTo(p2);
+    const dx = Math.abs(p2.x - p1.x);
+    const dy = Math.abs(p2.z - p1.z);
+    const dz = Math.abs(p2.y - p1.y);
+    measureReadout.textContent = `d = ${dist.toFixed(2)} mm   (ΔX ${dx.toFixed(2)} · ΔY ${dy.toFixed(2)} · ΔZ ${dz.toFixed(2)})`;
+  }
+  requestRender();
+}
+
+function updateSectionCut() {
+  renderer.localClippingEnabled = cutActive;
+  if (!cutActive || currentBounds.isEmpty()) {
+    applyShadingMode(currentShading);
+    return;
+  }
+
+  const t = parseFloat(cutSlider.value) / 100;
+  let minVal = 0;
+  let maxVal = 1;
+  const normal = new THREE.Vector3();
+
+  if (cutAxis === 'z') {
+    minVal = currentBounds.min.y;
+    maxVal = currentBounds.max.y;
+    normal.set(0, cutFlipped ? 1 : -1, 0);
+  } else if (cutAxis === 'x') {
+    minVal = currentBounds.min.x;
+    maxVal = currentBounds.max.x;
+    normal.set(cutFlipped ? 1 : -1, 0, 0);
+  } else {
+    minVal = currentBounds.min.z;
+    maxVal = currentBounds.max.z;
+    normal.set(0, 0, cutFlipped ? 1 : -1);
+  }
+
+  const pos = minVal + (maxVal - minVal) * t;
+  clipPlane.normal.copy(normal);
+  clipPlane.constant = cutFlipped ? -pos : pos;
+
+  const mmFromMin = pos - minVal;
+  cutValueEl.textContent = `${cutAxis.toUpperCase()} = ${mmFromMin.toFixed(1)} mm`;
+  requestRender();
+}
+
+function setCutMode(active: boolean) {
+  cutActive = active;
+  btnCut.classList.toggle('active', active);
+  cutPanel.classList.toggle('hidden', !active);
+  if (active) {
+    cutSlider.value = '60';
+    updateSectionCut();
+    applyShadingMode(currentShading);
+  } else {
+    renderer.localClippingEnabled = false;
+    applyShadingMode(currentShading);
+  }
+}
+
+function rebuildPartsList() {
+  partsTitle.textContent = `Parts (${modelMeshes.length})`;
+  partsListEl.innerHTML = '';
+  if (modelMeshes.length === 0) {
+    partsListEl.innerHTML = '<div class="empty-list">No parts loaded</div>';
+    return;
+  }
+
+  modelMeshes.forEach((mesh, idx) => {
+    const row = document.createElement('div');
+    row.className = `part-row${mesh.visible ? '' : ' dimmed'}`;
+
+    const orig = originalMaterials.get(mesh);
+    const firstMat = Array.isArray(orig) ? orig[0] : orig;
+    const hexColor =
+      firstMat && 'color' in firstMat && (firstMat as THREE.MeshPhongMaterial).color
+        ? '#' + (firstMat as THREE.MeshPhongMaterial).color.getHexString()
+        : '#5b9bd5';
+
+    const swatch = document.createElement('span');
+    swatch.className = 'part-swatch';
+    swatch.style.background = hexColor;
+
+    const label = document.createElement('span');
+    label.className = 'part-name';
+    label.textContent = mesh.name || `Part ${idx + 1}`;
+    label.title = label.textContent;
+
+    const eye = document.createElement('button');
+    eye.type = 'button';
+    eye.className = 'part-eye';
+    eye.textContent = mesh.visible ? 'Hide' : 'Show';
+
+    const toggleVis = () => {
+      mesh.visible = !mesh.visible;
+      row.classList.toggle('dimmed', !mesh.visible);
+      eye.textContent = mesh.visible ? 'Hide' : 'Show';
+      requestRender();
+    };
+
+    eye.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleVis();
+    });
+
+    row.addEventListener('click', () => {
+      // Focus camera on this part (make sure it's visible)
+      if (!mesh.visible) toggleVis();
+      const partBox = new THREE.Box3().setFromObject(mesh);
+      if (!partBox.isEmpty()) {
+        const prevBounds = currentBounds;
+        currentBounds = partBox;
+        fitCameraToModel('iso');
+        currentBounds = prevBounds;
+        requestRender();
+      }
+    });
+
+    row.appendChild(swatch);
+    row.appendChild(label);
+    row.appendChild(eye);
+    partsListEl.appendChild(row);
+  });
+}
+
+function takeSnapshot() {
+  if (!currentModelRoot) {
+    showToast('Load a model first to take a screenshot.');
+    return;
+  }
+  renderer.render(scene, camera);
+  const dataUrl = renderer.domElement.toDataURL('image/png');
+  const link = document.createElement('a');
+  const baseName = currentFileName.replace(/\.(stl|3mf)$/i, '') || 'model';
+  link.download = `${baseName}-preview.png`;
+  link.href = dataUrl;
+  link.click();
+  showToast(`Saved ${baseName}-preview.png`, 2200);
+}
+
 function loadMeshFromBuffer(buffer: ArrayBuffer, fileName: string, fileSize: number) {
   const t0 = performance.now();
   const ext = fileName.split('.').pop()?.toLowerCase() || '';
@@ -340,6 +617,9 @@ function loadMeshFromBuffer(buffer: ArrayBuffer, fileName: string, fileSize: num
   }
 
   disposeCurrentModel();
+  clearMeasurement();
+  modelMeshes = [];
+  currentFileName = fileName;
 
   const rawGroup: THREE.Group = ext === 'stl' ? parseSTL(buffer) : parse3MF(buffer);
 
@@ -354,6 +634,7 @@ function loadMeshFromBuffer(buffer: ArrayBuffer, fileName: string, fileSize: num
     if (!geo || !geo.attributes.position || geo.attributes.position.count === 0) return;
 
     parts++;
+    modelMeshes.push(mesh);
     if (!geo.attributes.normal) {
       geo.computeVertexNormals();
     }
@@ -385,6 +666,14 @@ function loadMeshFromBuffer(buffer: ArrayBuffer, fileName: string, fileSize: num
   rawGroup.position.set(-center.x, -box.min.y, -center.z);
   root.updateMatrixWorld(true);
 
+  // Compute total volume (cm^3) and estimated PLA weight (1.24 g/cm^3)
+  let totalVolMm3 = 0;
+  for (const m of modelMeshes) {
+    totalVolMm3 += computeMeshVolumeMm3(m);
+  }
+  const volCm3 = totalVolMm3 / 1000;
+  const plaGrams = volCm3 * 1.24;
+
   // Freeze static transforms so Three.js doesn't recompute matrices every frame
   root.traverse((o) => {
     o.matrixAutoUpdate = false;
@@ -401,6 +690,8 @@ function loadMeshFromBuffer(buffer: ArrayBuffer, fileName: string, fileSize: num
   gridHelper.scale.set(gridScale, 1, gridScale);
   axesHelper.scale.setScalar(Math.max(0.2, (maxDim * 0.45) / 60));
 
+  rebuildPartsList();
+  if (cutActive) updateSectionCut();
   applyShadingMode(currentShading);
   fitCameraToModel('iso');
   requestRender();
@@ -414,6 +705,7 @@ function loadMeshFromBuffer(buffer: ArrayBuffer, fileName: string, fileSize: num
   fileNameEl.textContent = fileName;
   filePillEl.title = fileName;
   statSize.textContent = `${rawSize.x.toFixed(1)} × ${rawSize.y.toFixed(1)} × ${rawSize.z.toFixed(1)}`;
+  statVol.textContent = volCm3 >= 0.05 ? `${volCm3.toFixed(1)} cm³ · ~${plaGrams.toFixed(1)} g` : '—';
   statTris.textContent = Math.round(triangles).toLocaleString();
   statParts.textContent = String(parts);
   statFile.textContent = `${formatBytes(fileSize)} · ${elapsedMs}ms`;
@@ -725,12 +1017,83 @@ pathForm.addEventListener('submit', (e) => {
   }
 });
 
-document.querySelectorAll('.seg-btn').forEach((btn) => {
+document.querySelectorAll('.seg-btn[data-mode]').forEach((btn) => {
   btn.addEventListener('click', () => {
     const mode = (btn as HTMLElement).dataset.mode as ShadingMode;
     applyShadingMode(mode);
   });
 });
+
+// Measure tool listeners
+btnMeasure.addEventListener('click', () => setMeasureMode(!isMeasuring));
+btnMeasureClear.addEventListener('click', () => clearMeasurement());
+btnMeasureClose.addEventListener('click', () => setMeasureMode(false));
+
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  pointerDownPos = { x: e.clientX, y: e.clientY };
+});
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!isMeasuring || e.button !== 0 || !currentModelRoot) return;
+  const moved = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+  if (moved > 5) return; // Ignore orbit drags
+
+  const rect = renderer.domElement.getBoundingClientRect();
+  const ndc = new THREE.Vector2(
+    ((e.clientX - rect.left) / rect.width) * 2 - 1,
+    -((e.clientY - rect.top) / rect.height) * 2 + 1,
+  );
+  raycaster.setFromCamera(ndc, camera);
+  const visibleMeshes = modelMeshes.filter((m) => m.visible);
+  const hits = raycaster.intersectObjects(visibleMeshes, false);
+  if (hits.length === 0) return;
+
+  if (measurePoints.length >= 2) measurePoints.length = 0;
+  measurePoints.push(hits[0].point.clone());
+  updateMeasurementVisuals();
+});
+
+// Section Cut listeners
+btnCut.addEventListener('click', () => setCutMode(!cutActive));
+btnCutClose.addEventListener('click', () => setCutMode(false));
+btnCutFlip.addEventListener('click', () => {
+  cutFlipped = !cutFlipped;
+  btnCutFlip.classList.toggle('active', cutFlipped);
+  updateSectionCut();
+});
+cutSlider.addEventListener('input', () => updateSectionCut());
+document.querySelectorAll('.cut-axis-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    cutAxis = ((btn as HTMLElement).dataset.axis as 'x' | 'y' | 'z') || 'z';
+    document.querySelectorAll('.cut-axis-btn').forEach((b) => {
+      b.classList.toggle('active', (b as HTMLElement).dataset.axis === cutAxis);
+    });
+    updateSectionCut();
+  });
+});
+
+// Parts Inspector listeners
+function togglePartsPanel(forceOpen?: boolean) {
+  const willOpen = forceOpen ?? partsPanel.classList.contains('hidden');
+  partsPanel.classList.toggle('hidden', !willOpen);
+  btnParts.classList.toggle('active', willOpen);
+}
+btnParts.addEventListener('click', () => togglePartsPanel());
+btnPartsClose.addEventListener('click', () => togglePartsPanel(false));
+btnPartsAll.addEventListener('click', () => {
+  for (const m of modelMeshes) m.visible = true;
+  rebuildPartsList();
+  requestRender();
+});
+
+// Flat / Smooth CAD shading toggle
+btnFlat.addEventListener('click', () => {
+  isFlatShading = !isFlatShading;
+  btnFlat.classList.toggle('active', isFlatShading);
+  applyShadingMode(currentShading);
+});
+
+// PNG Snapshot
+btnShot.addEventListener('click', () => takeSnapshot());
 
 btnGrid.addEventListener('click', () => {
   gridHelper.visible = !gridHelper.visible;
@@ -795,9 +1158,26 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   switch (e.key.toLowerCase()) {
+    case 'escape':
+      if (isMeasuring) setMeasureMode(false);
+      else if (cutActive) setCutMode(false);
+      break;
+    case 'm':
+      setMeasureMode(!isMeasuring);
+      break;
+    case 'c':
+      setCutMode(!cutActive);
+      break;
+    case 'p':
+      togglePartsPanel();
+      break;
+    case 'n':
+      btnFlat.click();
+      break;
     case 'r':
     case 'f':
       fitCameraToModel('iso');
+      requestRender();
       break;
     case 's':
       applyShadingMode('solid');
