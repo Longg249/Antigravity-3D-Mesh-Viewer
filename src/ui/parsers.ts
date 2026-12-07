@@ -87,7 +87,8 @@ export function parseSTL(buffer: ArrayBuffer): THREE.Group {
   const mat = new THREE.MeshPhongMaterial({
     color: DEFAULT_PALETTE[0],
     specular: 0x2b3240,
-    shininess: 36,
+    shininess: 32,
+    flatShading: true,
     side: THREE.FrontSide,
   });
   group.add(new THREE.Mesh(geometry, mat));
@@ -640,7 +641,8 @@ export function parse3MF(buffer: ArrayBuffer): THREE.Group {
       mat = new THREE.MeshPhongMaterial({
         color,
         specular: 0x2b3240,
-        shininess: 36,
+        shininess: 32,
+        flatShading: true,
         side: THREE.FrontSide,
       });
       materialCache.set(color, mat);

@@ -2,7 +2,7 @@
   "name": "mesh-viewer-ide",
   "displayName": "3D Mesh Viewer (.3mf / .stl)",
   "description": "Open .3mf and .stl files directly in the center editor tab with smooth orbit rotate, zoom, pan, shading modes, and model inspection.",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "publisher": "local",
   "engines": {
     "vscode": "^1.85.0"

@@ -78,7 +78,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x111318);
 
 const camera = new THREE.PerspectiveCamera(
-  45,
+  35,
   Math.max(1, viewport.clientWidth) / Math.max(1, viewport.clientHeight),
   0.01,
   100000,
@@ -270,6 +270,7 @@ function applyShadingMode(mode: ShadingMode) {
         color: isLightTheme ? 0x2563eb : 0x38bdf8,
         specular: 0x222222,
         shininess: 25,
+        flatShading: true,
         transparent: true,
         opacity: 0.32,
         depthWrite: false,
