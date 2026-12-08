@@ -1,6 +1,6 @@
-# Antigravity 3D Mesh Viewer (`.3mf` / `.stl`)
+# Antigravity 3D Mesh Viewer (`.3mf` / `.stl` / `.obj` / `.ply` / `.glb`)
 
-Trình xem mô hình 3D tốc độ cao cho định dạng **`.3mf`** và **`.stl`**, tích hợp trực tiếp vào **Google Antigravity** (hỗ trợ cả **tab giữa của Antigravity IDE** lẫn **Plugin MCP App** trên sidebar / side pane).
+Trình xem & kiểm tra mô hình 3D chuẩn CAD / In 3D tốc độ cao cho các định dạng **`.3mf`, `.stl`, `.obj`, `.ply`, `.glb`, `.gltf`**, tích hợp trực tiếp vào **Google Antigravity** (hỗ trợ cả **tab giữa của Antigravity IDE** lẫn **Plugin MCP App** trên sidebar / side pane).
 
 ---
 
@@ -17,11 +17,19 @@ Trình xem mô hình 3D tốc độ cao cho định dạng **`.3mf`** và **`.st
   - **`.3mf`**: Hỗ trợ chuẩn 3MF + **3MF Production Extension** (Bambu Studio, OrcaSlicer, MakerWorld, PrusaSlicer với các part rời `p:path`), namespace XML, ma trận biến đổi và bảng màu vật liệu. Tự động lọc ZIP bỏ qua ảnh preview/gcode thừa để mở tức thì.
 - **Xoay/zoom mượt 60 FPS**:
   - Render theo nhu cầu (0% GPU khi đứng yên), không dùng `backdrop-filter`, tối ưu backface culling và tự động giảm độ phân giải tạm khi xoay file siêu nặng rồi trả lại nét căng khi thả chuột.
-- **Bộ công cụ kiểm tra chuẩn CAD / In 3D**:
-  - **Đo khoảng cách 2 điểm (`M`)**: Nhấn 2 điểm bất kỳ trên bề mặt model để xem khoảng cách `d (mm)` kèm `ΔX · ΔY · ΔZ`.
-  - **Cắt mặt cắt (`C`)**: Thanh trượt cắt theo trục `Z / X / Y` hiển thị cao độ thực (`mm`) và nút **Flip** lật chiều cắt để soi kết cấu bên trong.
-  - **Quản lý chi tiết — Parts (`P`)**: Xem danh sách từng part trong file `.3mf` nhiều chi tiết, ẩn/hiện từng part hoặc nhấn vào để zoom thẳng tới chi tiết đó.
-  - **Thống kê thực tế**: Hiển thị kích thước `X × Y × Z (mm)`, thể tích (`cm³`), ước tính trọng lượng nhựa **PLA (`~g`)**, số tam giác, số part và thời gian parse.
+- **Bộ công cụ kiểm tra chuẩn CAD / In 3D (v2.0.0)**:
+  - **Vẽ cạnh sắc chuẩn CAD (`E`)**: Tô đường viền góc cạnh sắc (> 25°) lên bề mặt khối giống SolidWorks / Fusion 360.
+  - **Chiếu song song Orthographic (`O`)**: Chuyển mượt giữa *Perspective* và *Orthographic* (không méo phối cảnh).
+  - **Đo khoảng cách 2 điểm & Đường kính lỗ 3 điểm (`M`)**: Hỗ trợ cả đo khoảng cách `d (mm)` (`ΔX · ΔY · ΔZ`) lẫn chấm 3 điểm trên miệng lỗ để tính **đường kính `Ø (mm)`** và bán kính `R`.
+  - **So sánh 2 file chồng lên nhau (`Inspect → Compare Overlay`)**: Tải thêm file bản cũ/bản mới để chồng 2 màu (Cyan vs Orange bán trong suốt) kèm chênh lệch `ΔX · ΔY · ΔZ (mm)`.
+  - **Phân tích in 3D (`Inspect`)**:
+    - **Overhang Alert**: Tự tô đỏ các vùng nghiêng quá ngưỡng (`35° / 45° / 50° / 60°`) cần support và báo `%` diện tích.
+    - **Khung bàn in**: Chọn sẵn **Bambu A1 / P1S / X1C (256×256)**, **Bambu A1 mini (180×180)**, **Ender 3 / Prusa (220×220)**, **Voron 300** và tự cảnh báo nếu model vượt khổ.
+    - **3D Dimensioned Bounding Box**: Khung bao quanh kèm nhãn kích thước `X / Y / Z (mm)` trực tiếp trên 3 cạnh.
+    - **Mesh Diagnostics**: Kiểm tra độ kín nước (Watertight), cạnh hở (Open edges), cạnh Non-manifold và tô đỏ vị trí lỗi trực tiếp trên model.
+  - **Cắt mặt cắt (`C`)**: Thanh trượt cắt theo trục `Z / X / Y` hiển thị cao độ thực (`mm`) và nút **Flip** lật chiều cắt.
+  - **Quản lý chi tiết — Parts (`P`)**: Xem danh sách từng part trong file `.3mf`, ẩn/hiện từng part hoặc nhấn vào để zoom thẳng tới chi tiết đó.
+  - **Thống kê thực tế**: Kích thước `X × Y × Z (mm)`, thể tích (`cm³`), trọng lượng nhựa **PLA (`~g`)**, số tam giác, số part và thời gian parse.
   - **Chế độ hiển thị linh hoạt**: `Solid`, `Wire`, `Both`, `X-Ray`, chuyển nhanh **CAD Flat / Smooth (`N`)**, nền **Sáng / Tối (`B`)** và xuất ảnh **PNG**.
 
 ---
@@ -33,7 +41,10 @@ Trình xem mô hình 3D tốc độ cao cho định dạng **`.3mf`** và **`.st
 | **Chuột trái + kéo** | Xoay mô hình (Orbit) |
 | **Cuộn chuột** | Phóng to / Thu nhỏ (Zoom) |
 | **Chuột phải + kéo** | Di chuyển khung nhìn (Pan) |
-| **`M`** | Bật / tắt đo khoảng cách 2 điểm (Measure) |
+| **`E`** | Bật / tắt vẽ cạnh sắc chuẩn CAD (Sharp Edges) |
+| **`O`** | Chuyển chế độ camera Orthographic / Perspective |
+| **`T`** | Mở / đóng bảng **Inspect** (Overhang, Bàn in, So sánh, BBox 3D, Mesh Check) |
+| **`M`** | Bật / tắt đo khoảng cách 2 điểm & đường kính lỗ `Ø` 3 điểm |
 | **`C`** | Bật / tắt cắt mặt cắt (Section Cut) |
 | **`P`** | Mở / đóng danh sách chi tiết (Parts) |
 | **`B`** | Chuyển nền Sáng / Tối (Light / Dark) |
@@ -70,12 +81,12 @@ chmod +x install.sh && ./install.sh
 
 1. **Extension mở tab giữa cho Antigravity IDE (`.vsix`)**:
    ```bash
-   antigravity-ide --install-extension release/local.mesh-viewer-ide-1.1.1.vsix --force
+   antigravity-ide --install-extension release/local.mesh-viewer-ide-2.0.0.vsix --force
    ```
    Hoặc trong Antigravity IDE: mở mục **Extensions** (`Ctrl+Shift+X`) → biểu tượng `...` → **Install from VSIX...** → chọn file `.vsix` trong thư mục `release/`.
 
 2. **Plugin MCP App cho Antigravity**:
-   Giải nén `release/mesh-viewer-plugin-1.1.1.zip` vào thư mục:
+   Giải nén `release/mesh-viewer-plugin-2.0.0.zip` vào thư mục:
    - **Windows**: `%USERPROFILE%\.gemini\config\plugins\mesh-viewer\`
    - **macOS / Linux**: `~/.gemini/config/plugins/mesh-viewer/`
 

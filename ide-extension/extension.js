@@ -108,10 +108,12 @@ class MeshEditorProvider {
   }
 }
 
+const MESH_EXT_RE = /\.(stl|3mf|obj|ply|glb|gltf)$/i;
+
 function isMeshUri(uri) {
   if (!uri) return false;
-  const p = (uri.fsPath || uri.path || '').toLowerCase();
-  return p.endsWith('.stl') || p.endsWith('.3mf');
+  const p = uri.fsPath || uri.path || '';
+  return MESH_EXT_RE.test(p);
 }
 
 function activate(context) {

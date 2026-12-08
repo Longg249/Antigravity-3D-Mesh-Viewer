@@ -1,5 +1,11 @@
 import * as THREE from 'three';
 import { unzipSync, strFromU8 } from 'fflate';
+import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
+import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+
+export const SUPPORTED_EXTENSIONS = ['stl', '3mf', 'obj', 'ply', 'glb', 'gltf'] as const;
+export type SupportedExt = (typeof SUPPORTED_EXTENSIONS)[number];
 
 export interface ParsedMeshPart {
   geometry: THREE.BufferGeometry;
@@ -706,4 +712,88 @@ export function parse3MF(buffer: ArrayBuffer): THREE.Group {
   }
 
   return rootGroup;
+}
+
+// ============================================================================
+// OBJ, PLY, GLB / GLTF PARSERS
+// ============================================================================
+
+function makeDefaultCadMaterial(color = DEFAULT_PALETTE[0], vertexColors = false): THREE.MeshPhongMaterial {
+  return new THREE.MeshPhongMaterial({
+    color: vertexColors ? 0xffffff : color,
+    vertexColors,
+    specular: 0x2b3240,
+    shininess: 32,
+    flatShading: true,
+    side: THREE.FrontSide,
+  });
+}
+
+export function parseOBJ(buffer: ArrayBuffer): THREE.Group {
+  const text = new TextDecoder('utf-8').decode(buffer);
+  const loader = new OBJLoader();
+  const group = loader.parse(text);
+  let colorIdx = 0;
+  group.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.geometry.attributes.normal) {
+        mesh.geometry.computeVertexNormals();
+      }
+      mesh.material = makeDefaultCadMaterial(DEFAULT_PALETTE[colorIdx++ % DEFAULT_PALETTE.length]);
+    }
+  });
+  return group;
+}
+
+export function parsePLY(buffer: ArrayBuffer): THREE.Group {
+  const loader = new PLYLoader();
+  const geometry = loader.parse(buffer);
+  if (!geometry.attributes.normal) {
+    geometry.computeVertexNormals();
+  }
+  const hasColors = Boolean(geometry.attributes.color);
+  const mesh = new THREE.Mesh(geometry, makeDefaultCadMaterial(DEFAULT_PALETTE[0], hasColors));
+  const group = new THREE.Group();
+  group.add(mesh);
+  return group;
+}
+
+export function parseGLTF(buffer: ArrayBuffer): Promise<THREE.Group> {
+  return new Promise((resolve, reject) => {
+    const loader = new GLTFLoader();
+    loader.parse(
+      buffer,
+      '',
+      (gltf) => {
+        const group = new THREE.Group();
+        group.add(gltf.scene);
+        resolve(group);
+      },
+      (err) => {
+        reject(err instanceof Error ? err : new Error(String(err)));
+      },
+    );
+  });
+}
+
+export async function parseModelBuffer(
+  buffer: ArrayBuffer,
+  ext: string,
+): Promise<{ group: THREE.Group; isZUp: boolean }> {
+  switch (ext.toLowerCase()) {
+    case 'stl':
+      return { group: parseSTL(buffer), isZUp: true };
+    case '3mf':
+      return { group: parse3MF(buffer), isZUp: true };
+    case 'obj':
+      return { group: parseOBJ(buffer), isZUp: false };
+    case 'ply':
+      return { group: parsePLY(buffer), isZUp: true };
+    case 'glb':
+    case 'gltf':
+      return { group: await parseGLTF(buffer), isZUp: false };
+    default:
+      throw new Error(`Unsupported file format ".${ext}".`);
+  }
 }

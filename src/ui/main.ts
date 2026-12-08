@@ -5,7 +5,17 @@ import {
   applyDocumentTheme,
   applyHostStyleVariables,
 } from '@modelcontextprotocol/ext-apps';
-import { parseSTL, parse3MF } from './parsers';
+import { parseModelBuffer, SUPPORTED_EXTENSIONS } from './parsers';
+import {
+  createSharpEdgesForMesh,
+  fitCircle3D,
+  buildCircleOverlay,
+  BUILD_PLATES,
+  createBuildPlateGroup,
+  buildOverhangOverlay,
+  createDimBBoxGroup,
+  analyzeMeshDiagnostics,
+} from './analysis';
 
 type ShadingMode = 'solid' | 'wireframe' | 'both' | 'xray';
 type CameraPreset = 'iso' | 'front' | 'back' | 'left' | 'right' | 'top' | 'bottom';
@@ -45,6 +55,7 @@ interface ListDirPayload {
 // DOM Elements
 const viewport = document.getElementById('viewport')!;
 const fileInput = document.getElementById('file-input') as HTMLInputElement;
+const compareInput = document.getElementById('compare-input') as HTMLInputElement;
 const btnOpen = document.getElementById('btn-open')!;
 const btnBrowse = document.getElementById('btn-browse')!;
 const btnEmptyOpen = document.getElementById('btn-empty-open')!;
@@ -54,14 +65,31 @@ const btnGrid = document.getElementById('btn-grid')!;
 const btnAxes = document.getElementById('btn-axes')!;
 const btnSpin = document.getElementById('btn-spin')!;
 const btnFit = document.getElementById('btn-fit')!;
+const btnEdges = document.getElementById('btn-edges')!;
+const btnOrtho = document.getElementById('btn-ortho')!;
 const btnMeasure = document.getElementById('btn-measure')!;
 const btnCut = document.getElementById('btn-cut')!;
 const btnParts = document.getElementById('btn-parts')!;
+const btnTools = document.getElementById('btn-tools')!;
 const btnFlat = document.getElementById('btn-flat')!;
 const btnBg = document.getElementById('btn-bg')!;
 const iconSun = document.getElementById('icon-sun')!;
 const iconMoon = document.getElementById('icon-moon')!;
 const btnShot = document.getElementById('btn-shot')!;
+const toolsPanel = document.getElementById('tools-panel')!;
+const btnToolsClose = document.getElementById('btn-tools-close')!;
+const chkOverhang = document.getElementById('chk-overhang') as HTMLInputElement;
+const selOverhangAngle = document.getElementById('sel-overhang-angle') as HTMLSelectElement;
+const overhangMeta = document.getElementById('overhang-meta')!;
+const selPlate = document.getElementById('sel-plate') as HTMLSelectElement;
+const plateBadge = document.getElementById('plate-badge')!;
+const chkBbox = document.getElementById('chk-bbox') as HTMLInputElement;
+const btnCompareLoad = document.getElementById('btn-compare-load')!;
+const compareMeta = document.getElementById('compare-meta')!;
+const compareActions = document.getElementById('compare-actions')!;
+const btnCompareClear = document.getElementById('btn-compare-clear')!;
+const btnMeshCheck = document.getElementById('btn-mesh-check')!;
+const diagMeta = document.getElementById('diag-meta')!;
 const measureBar = document.getElementById('measure-bar')!;
 const measureReadout = document.getElementById('measure-readout')!;
 const btnMeasureClear = document.getElementById('btn-measure-clear')!;
@@ -100,14 +128,17 @@ const statFile = document.getElementById('stat-file')!;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x111318);
 
-const camera = new THREE.PerspectiveCamera(
-  35,
-  Math.max(1, viewport.clientWidth) / Math.max(1, viewport.clientHeight),
-  0.01,
-  100000,
-);
-camera.position.set(140, 110, 140);
-scene.add(camera);
+const initAspect = Math.max(1, viewport.clientWidth) / Math.max(1, viewport.clientHeight);
+const perspCamera = new THREE.PerspectiveCamera(35, initAspect, 0.01, 100000);
+perspCamera.position.set(140, 110, 140);
+scene.add(perspCamera);
+
+const orthoCamera = new THREE.OrthographicCamera(-100 * initAspect, 100 * initAspect, 100, -100, -50000, 50000);
+orthoCamera.position.copy(perspCamera.position);
+scene.add(orthoCamera);
+
+let isOrtho = false;
+let activeCamera: THREE.PerspectiveCamera | THREE.OrthographicCamera = perspCamera;
 
 const basePixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
 
@@ -123,7 +154,7 @@ renderer.toneMapping = THREE.NoToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 viewport.appendChild(renderer.domElement);
 
-const controls = new OrbitControls(camera, renderer.domElement);
+const controls = new OrbitControls(activeCamera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.16;
 controls.rotateSpeed = 0.9;
@@ -140,7 +171,7 @@ scene.add(hemiLight);
 
 const keyLight = new THREE.DirectionalLight(0xffffff, 1.15);
 keyLight.position.set(80, 120, 140);
-camera.add(keyLight);
+activeCamera.add(keyLight);
 
 // Grid & Axes helpers
 let gridHelper = new THREE.GridHelper(220, 22, 0x3b82f6, 0x334155);
@@ -154,8 +185,10 @@ scene.add(axesHelper);
 // State
 let currentModelRoot: THREE.Group | null = null;
 let currentBounds = new THREE.Box3();
+let currentRawSize = new THREE.Vector3();
 let currentShading: ShadingMode = 'solid';
 let isFlatShading = true;
+let showSharpEdges = false;
 let isLightTheme = false;
 let manualBgOverride: 'light' | 'dark' | null = null;
 let currentDir: string | null = null;
@@ -163,11 +196,18 @@ let currentFileName = 'model';
 let mcpConnected = false;
 let toastTimer: number | null = null;
 
-// Parts state
+// Parts & Overlays state
 let modelMeshes: THREE.Mesh[] = [];
+const sharpEdgeOverlays: THREE.LineSegments[] = [];
+let overhangGroup: THREE.Group | null = null;
+let buildPlateGroup: THREE.Group | null = null;
+let dimBBoxGroup: THREE.Group | null = null;
+let diagHighlightGroup: THREE.Group | null = null;
+let compareRoot: THREE.Group | null = null;
 
 // Measure state
 let isMeasuring = false;
+let measureMode: 'dist' | 'circle' = 'dist';
 const measurePoints: THREE.Vector3[] = [];
 const measureGroup = new THREE.Group();
 scene.add(measureGroup);
@@ -241,7 +281,58 @@ function defaultMeshMaterial(color = 0x5b9bd5): THREE.MeshStandardMaterial {
   });
 }
 
+function disposeObjectGroup(group: THREE.Group | null) {
+  if (!group) return;
+  group.traverse((obj) => {
+    const anyObj = obj as THREE.Mesh;
+    if (anyObj.geometry) anyObj.geometry.dispose();
+    const mat = anyObj.material;
+    if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
+    else if (mat) mat.dispose();
+    if ((obj as THREE.Sprite).isSprite) {
+      const sm = (obj as THREE.Sprite).material as THREE.SpriteMaterial;
+      sm.map?.dispose();
+    }
+  });
+  scene.remove(group);
+}
+
+function clearSharpEdges() {
+  for (const line of sharpEdgeOverlays) {
+    line.parent?.remove(line);
+    line.geometry.dispose();
+    (line.material as THREE.Material).dispose();
+  }
+  sharpEdgeOverlays.length = 0;
+}
+
+function rebuildSharpEdges() {
+  clearSharpEdges();
+  if (!showSharpEdges || !currentModelRoot) return;
+  const activePlanes = cutActive ? [clipPlane] : [];
+  for (const mesh of modelMeshes) {
+    const edges = createSharpEdgesForMesh(mesh, isLightTheme, activePlanes, 25);
+    mesh.add(edges);
+    sharpEdgeOverlays.push(edges);
+  }
+}
+
 function disposeCurrentModel() {
+  clearSharpEdges();
+  disposeObjectGroup(overhangGroup);
+  overhangGroup = null;
+  disposeObjectGroup(dimBBoxGroup);
+  dimBBoxGroup = null;
+  disposeObjectGroup(diagHighlightGroup);
+  diagHighlightGroup = null;
+  disposeObjectGroup(compareRoot);
+  compareRoot = null;
+  compareMeta.classList.add('hidden');
+  compareActions.classList.add('hidden');
+  diagMeta.classList.add('hidden');
+  overhangMeta.classList.add('hidden');
+  chkOverhang.checked = false;
+
   if (!currentModelRoot) return;
   for (const overlay of wireOverlays) {
     overlay.geometry.dispose();
@@ -342,6 +433,46 @@ function applyShadingMode(mode: ShadingMode) {
       });
     }
   });
+  if (showSharpEdges) rebuildSharpEdges();
+  requestRender();
+}
+
+function toggleOrthoCamera(forceOrtho?: boolean) {
+  const next = forceOrtho ?? !isOrtho;
+  if (next === isOrtho) return;
+  isOrtho = next;
+  btnOrtho.classList.toggle('active', isOrtho);
+
+  const aspect = Math.max(1, viewport.clientWidth) / Math.max(1, viewport.clientHeight);
+  const target = controls.target.clone();
+  const prevCam = activeCamera;
+
+  if (isOrtho) {
+    const dist = perspCamera.position.distanceTo(target);
+    const halfH = Math.max(1, Math.tan((perspCamera.fov * Math.PI) / 360) * dist);
+    orthoCamera.left = -halfH * aspect;
+    orthoCamera.right = halfH * aspect;
+    orthoCamera.top = halfH;
+    orthoCamera.bottom = -halfH;
+    orthoCamera.zoom = 1;
+    orthoCamera.position.copy(perspCamera.position);
+    orthoCamera.quaternion.copy(perspCamera.quaternion);
+    orthoCamera.updateProjectionMatrix();
+    activeCamera = orthoCamera;
+  } else {
+    const halfH = (orthoCamera.top - orthoCamera.bottom) / (2 * Math.max(0.001, orthoCamera.zoom));
+    const dist = halfH / Math.tan((perspCamera.fov * Math.PI) / 360);
+    const dir = new THREE.Vector3().subVectors(orthoCamera.position, target).normalize();
+    perspCamera.aspect = aspect;
+    perspCamera.position.copy(target).addScaledVector(dir, dist);
+    perspCamera.updateProjectionMatrix();
+    activeCamera = perspCamera;
+  }
+
+  prevCam.remove(keyLight);
+  activeCamera.add(keyLight);
+  controls.object = activeCamera;
+  controls.update();
   requestRender();
 }
 
@@ -354,7 +485,7 @@ function fitCameraToModel(preset: CameraPreset = 'iso') {
   currentBounds.getCenter(center);
 
   const maxDim = Math.max(size.x, size.y, size.z, 1);
-  const fov = (camera.fov * Math.PI) / 180;
+  const fov = (perspCamera.fov * Math.PI) / 180;
   const dist = (maxDim / (2 * Math.tan(fov / 2))) * 1.55;
 
   const dir = new THREE.Vector3();
@@ -384,11 +515,21 @@ function fitCameraToModel(preset: CameraPreset = 'iso') {
   }
   dir.normalize();
 
-  camera.near = Math.max(0.01, maxDim / 2000);
-  camera.far = Math.max(2000, maxDim * 50);
-  camera.updateProjectionMatrix();
+  perspCamera.near = Math.max(0.01, maxDim / 2000);
+  perspCamera.far = Math.max(2000, maxDim * 50);
+  perspCamera.updateProjectionMatrix();
+  perspCamera.position.copy(center).addScaledVector(dir, dist);
 
-  camera.position.copy(center).addScaledVector(dir, dist);
+  const aspect = Math.max(1, viewport.clientWidth) / Math.max(1, viewport.clientHeight);
+  const halfH = maxDim * 0.82;
+  orthoCamera.left = -halfH * aspect;
+  orthoCamera.right = halfH * aspect;
+  orthoCamera.top = halfH;
+  orthoCamera.bottom = -halfH;
+  orthoCamera.zoom = 1;
+  orthoCamera.position.copy(center).addScaledVector(dir, dist);
+  orthoCamera.updateProjectionMatrix();
+
   controls.target.copy(center);
   controls.minDistance = maxDim * 0.08;
   controls.maxDistance = maxDim * 18;
@@ -430,12 +571,17 @@ function clearMeasurement() {
   measurePoints.length = 0;
   while (measureGroup.children.length > 0) {
     const child = measureGroup.children.pop()!;
-    if ((child as THREE.Mesh).geometry) (child as THREE.Mesh).geometry.dispose();
-    const mat = (child as THREE.Mesh).material;
-    if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
-    else if (mat) mat.dispose();
+    child.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.geometry) m.geometry.dispose();
+      if (Array.isArray(m.material)) m.material.forEach((mm) => mm.dispose());
+      else if (m.material) m.material.dispose();
+    });
   }
-  measureReadout.textContent = 'Click 2 points on the model to measure distance (mm)';
+  measureReadout.textContent =
+    measureMode === 'circle'
+      ? 'Click 3 points on a hole/arc edge to measure Ø (mm)'
+      : 'Click 2 points on the model to measure distance (mm)';
   requestRender();
 }
 
@@ -445,46 +591,66 @@ function setMeasureMode(active: boolean) {
   measureBar.classList.toggle('hidden', !active);
   viewport.classList.toggle('measuring', active);
   if (!active) clearMeasurement();
+  else clearMeasurement();
 }
 
 function updateMeasurementVisuals() {
   while (measureGroup.children.length > 0) {
     const child = measureGroup.children.pop()!;
-    if ((child as THREE.Mesh).geometry) (child as THREE.Mesh).geometry.dispose();
-    const mat = (child as THREE.Mesh).material;
-    if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
-    else if (mat) mat.dispose();
+    child.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.geometry) m.geometry.dispose();
+      if (Array.isArray(m.material)) m.material.forEach((mm) => mm.dispose());
+      else if (m.material) m.material.dispose();
+    });
   }
 
   const size = new THREE.Vector3();
   currentBounds.getSize(size);
   const markerRadius = Math.max(0.4, Math.max(size.x, size.y, size.z) * 0.012);
+  const ptColor = measureMode === 'circle' ? 0x22c55e : 0xf97316;
 
   for (const pt of measurePoints) {
     const sphere = new THREE.Mesh(
       new THREE.SphereGeometry(markerRadius, 14, 14),
-      new THREE.MeshBasicMaterial({ color: 0xf97316, depthTest: false }),
+      new THREE.MeshBasicMaterial({ color: ptColor, depthTest: false }),
     );
     sphere.renderOrder = 999;
     sphere.position.copy(pt);
     measureGroup.add(sphere);
   }
 
-  if (measurePoints.length === 1) {
-    measureReadout.textContent = 'Point 1 set — click 2nd point on the model';
-  } else if (measurePoints.length === 2) {
-    const [p1, p2] = measurePoints;
-    const lineGeo = new THREE.BufferGeometry().setFromPoints([p1, p2]);
-    const lineMat = new THREE.LineBasicMaterial({ color: 0xf97316, depthTest: false });
-    const line = new THREE.Line(lineGeo, lineMat);
-    line.renderOrder = 998;
-    measureGroup.add(line);
+  if (measureMode === 'dist') {
+    if (measurePoints.length === 1) {
+      measureReadout.textContent = 'Point 1 set — click 2nd point on the model';
+    } else if (measurePoints.length === 2) {
+      const [p1, p2] = measurePoints;
+      const lineGeo = new THREE.BufferGeometry().setFromPoints([p1, p2]);
+      const lineMat = new THREE.LineBasicMaterial({ color: 0xf97316, depthTest: false });
+      const line = new THREE.Line(lineGeo, lineMat);
+      line.renderOrder = 998;
+      measureGroup.add(line);
 
-    const dist = p1.distanceTo(p2);
-    const dx = Math.abs(p2.x - p1.x);
-    const dy = Math.abs(p2.z - p1.z);
-    const dz = Math.abs(p2.y - p1.y);
-    measureReadout.textContent = `d = ${dist.toFixed(2)} mm   (ΔX ${dx.toFixed(2)} · ΔY ${dy.toFixed(2)} · ΔZ ${dz.toFixed(2)})`;
+      const dist = p1.distanceTo(p2);
+      const dx = Math.abs(p2.x - p1.x);
+      const dy = Math.abs(p2.z - p1.z);
+      const dz = Math.abs(p2.y - p1.y);
+      measureReadout.textContent = `d = ${dist.toFixed(2)} mm   (ΔX ${dx.toFixed(2)} · ΔY ${dy.toFixed(2)} · ΔZ ${dz.toFixed(2)})`;
+    }
+  } else {
+    if (measurePoints.length === 1) {
+      measureReadout.textContent = 'Point 1/3 set — click 2nd point on hole edge';
+    } else if (measurePoints.length === 2) {
+      measureReadout.textContent = 'Point 2/3 set — click 3rd point on hole edge';
+    } else if (measurePoints.length === 3) {
+      const fit = fitCircle3D(measurePoints[0], measurePoints[1], measurePoints[2]);
+      if (!fit) {
+        measureReadout.textContent = 'Points are collinear — click 3 non-collinear points';
+      } else {
+        measureGroup.add(buildCircleOverlay(fit, markerRadius));
+        measureReadout.textContent = `Ø = ${fit.diameter.toFixed(2)} mm   (R = ${fit.radius.toFixed(2)} mm)`;
+      }
+    }
   }
   requestRender();
 }
@@ -603,26 +769,204 @@ function rebuildPartsList() {
   });
 }
 
+function updateOverhangView() {
+  disposeObjectGroup(overhangGroup);
+  overhangGroup = null;
+
+  if (!chkOverhang.checked || !currentModelRoot) {
+    if (currentModelRoot) currentModelRoot.visible = true;
+    overhangMeta.classList.add('hidden');
+    requestRender();
+    return;
+  }
+
+  const angle = parseFloat(selOverhangAngle.value) || 45;
+  const activePlanes = cutActive ? [clipPlane] : [];
+  const { group, overhangPercent } = buildOverhangOverlay(modelMeshes, angle, activePlanes);
+  overhangGroup = group;
+  scene.add(overhangGroup);
+  currentModelRoot.visible = false;
+
+  overhangMeta.textContent = `Red areas ≥ ${angle}° overhang: ${overhangPercent.toFixed(1)}% of surface`;
+  overhangMeta.classList.remove('hidden');
+  requestRender();
+}
+
+function updateBuildPlateView() {
+  disposeObjectGroup(buildPlateGroup);
+  buildPlateGroup = null;
+
+  const preset = BUILD_PLATES.find((p) => p.id === selPlate.value) ?? BUILD_PLATES[0];
+  if (!preset || preset.w <= 0) {
+    plateBadge.classList.add('hidden');
+    requestRender();
+    return;
+  }
+
+  const exceeds =
+    currentModelRoot !== null &&
+    (currentRawSize.x > preset.w || currentRawSize.y > preset.d || currentRawSize.z > preset.h);
+
+  buildPlateGroup = createBuildPlateGroup(preset, exceeds, isLightTheme);
+  scene.add(buildPlateGroup);
+
+  if (currentModelRoot) {
+    plateBadge.textContent = exceeds ? 'Exceeds Plate ⚠' : 'Fits Plate ✓';
+    plateBadge.className = `badge ${exceeds ? 'warn' : 'ok'}`;
+    plateBadge.classList.remove('hidden');
+  } else {
+    plateBadge.classList.add('hidden');
+  }
+  requestRender();
+}
+
+function updateDimBBoxView() {
+  disposeObjectGroup(dimBBoxGroup);
+  dimBBoxGroup = null;
+  if (chkBbox.checked && currentModelRoot && !currentBounds.isEmpty()) {
+    dimBBoxGroup = createDimBBoxGroup(currentBounds, currentRawSize);
+    scene.add(dimBBoxGroup);
+  }
+  requestRender();
+}
+
+function clearCompareOverlay() {
+  disposeObjectGroup(compareRoot);
+  compareRoot = null;
+  compareMeta.classList.add('hidden');
+  compareActions.classList.add('hidden');
+  applyShadingMode(currentShading);
+  requestRender();
+}
+
+async function loadCompareFile(file: File) {
+  if (!currentModelRoot) {
+    showToast('Open a primary model first before loading a comparison file.');
+    return;
+  }
+  const ext = file.name.split('.').pop()?.toLowerCase() || '';
+  if (!(SUPPORTED_EXTENSIONS as readonly string[]).includes(ext)) {
+    showToast(`Unsupported format ".${ext}".`);
+    return;
+  }
+
+  setLoading(true, `Comparing with ${file.name}...`);
+  try {
+    const buffer = await file.arrayBuffer();
+    const { group: rawComp, isZUp } = await parseModelBuffer(buffer, ext);
+
+    disposeObjectGroup(compareRoot);
+
+    const rawBox = new THREE.Box3().setFromObject(rawComp);
+    const compRawSize = new THREE.Vector3();
+    rawBox.getSize(compRawSize);
+
+    const root = new THREE.Group();
+    root.add(rawComp);
+    if (isZUp) rawComp.rotation.x = -Math.PI / 2;
+    root.updateMatrixWorld(true);
+
+    const box = new THREE.Box3().setFromObject(root);
+    const center = new THREE.Vector3();
+    box.getCenter(center);
+    rawComp.position.set(-center.x, -box.min.y, -center.z);
+    root.updateMatrixWorld(true);
+
+    const compMat = new THREE.MeshPhongMaterial({
+      color: 0xf97316,
+      specular: 0x222222,
+      shininess: 30,
+      flatShading: isFlatShading,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const primMat = new THREE.MeshPhongMaterial({
+      color: 0x38bdf8,
+      specular: 0x222222,
+      shininess: 30,
+      flatShading: isFlatShading,
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+
+    root.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) {
+        (o as THREE.Mesh).material = compMat;
+      }
+      o.matrixAutoUpdate = false;
+      o.updateMatrix();
+    });
+
+    for (const m of modelMeshes) {
+      m.material = primMat;
+    }
+
+    compareRoot = root;
+    scene.add(compareRoot);
+
+    const dx = compRawSize.x - currentRawSize.x;
+    const dy = compRawSize.y - currentRawSize.y;
+    const dz = compRawSize.z - currentRawSize.z;
+    const fmt = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}`;
+    compareMeta.textContent = `vs ${file.name}  (ΔX ${fmt(dx)} · ΔY ${fmt(dy)} · ΔZ ${fmt(dz)} mm)`;
+    compareMeta.classList.remove('hidden');
+    compareActions.classList.remove('hidden');
+    requestRender();
+  } catch (err) {
+    showToast(`Compare failed: ${err instanceof Error ? err.message : String(err)}`);
+  } finally {
+    setLoading(false);
+  }
+}
+
+function runMeshDiagnostics() {
+  if (!currentModelRoot || modelMeshes.length === 0) {
+    showToast('Load a model first.');
+    return;
+  }
+  disposeObjectGroup(diagHighlightGroup);
+  diagHighlightGroup = null;
+
+  const t0 = performance.now();
+  const res = analyzeMeshDiagnostics(modelMeshes);
+  const ms = Math.max(1, Math.round(performance.now() - t0));
+
+  if (res.highlightGroup.children.length > 0) {
+    diagHighlightGroup = res.highlightGroup;
+    scene.add(diagHighlightGroup);
+  }
+
+  diagMeta.textContent = res.watertight
+    ? `✓ Watertight manifold mesh (${ms}ms)`
+    : `⚠ Open edges: ${res.openEdges.toLocaleString()} · Non-manifold: ${res.nonManifoldEdges.toLocaleString()} · Degenerate: ${res.degenerateTriangles.toLocaleString()} (${ms}ms)`;
+  diagMeta.classList.remove('hidden');
+  requestRender();
+}
+
 function takeSnapshot() {
   if (!currentModelRoot) {
     showToast('Load a model first to take a screenshot.');
     return;
   }
-  renderer.render(scene, camera);
+  renderer.render(scene, activeCamera);
   const dataUrl = renderer.domElement.toDataURL('image/png');
   const link = document.createElement('a');
-  const baseName = currentFileName.replace(/\.(stl|3mf)$/i, '') || 'model';
+  const baseName = currentFileName.replace(/\.(stl|3mf|obj|ply|glb|gltf)$/i, '') || 'model';
   link.download = `${baseName}-preview.png`;
   link.href = dataUrl;
   link.click();
   showToast(`Saved ${baseName}-preview.png`, 2200);
 }
 
-function loadMeshFromBuffer(buffer: ArrayBuffer, fileName: string, fileSize: number) {
+async function loadMeshFromBuffer(buffer: ArrayBuffer, fileName: string, fileSize: number) {
   const t0 = performance.now();
   const ext = fileName.split('.').pop()?.toLowerCase() || '';
-  if (ext !== 'stl' && ext !== '3mf') {
-    showToast(`Unsupported file format ".${ext}". Please open a .stl or .3mf file.`);
+  if (!(SUPPORTED_EXTENSIONS as readonly string[]).includes(ext)) {
+    showToast(`Unsupported format ".${ext}". Supported: .stl, .3mf, .obj, .ply, .glb, .gltf`);
     return;
   }
 
@@ -631,7 +975,7 @@ function loadMeshFromBuffer(buffer: ArrayBuffer, fileName: string, fileSize: num
   modelMeshes = [];
   currentFileName = fileName;
 
-  const rawGroup: THREE.Group = ext === 'stl' ? parseSTL(buffer) : parse3MF(buffer);
+  const { group: rawGroup, isZUp } = await parseModelBuffer(buffer, ext);
 
   // Normalize materials and count geometry stats
   let triangles = 0;
@@ -657,15 +1001,16 @@ function loadMeshFromBuffer(buffer: ArrayBuffer, fileName: string, fileSize: num
     return;
   }
 
-  // Measure original Z-up dimensions (mm) before rotating to Three.js Y-up
+  // Measure original dimensions (mm) before orientation adjustment
   const rawBox = new THREE.Box3().setFromObject(rawGroup);
   const rawSize = new THREE.Vector3();
   rawBox.getSize(rawSize);
+  currentRawSize.copy(isZUp ? rawSize : new THREE.Vector3(rawSize.x, rawSize.z, rawSize.y));
 
-  // Wrap in root group rotated -90 deg X so Z-up STL/3MF sits upright on XZ build plate
+  // Wrap in root group rotated -90 deg X if Z-up so model sits upright on XZ build plate
   const root = new THREE.Group();
   root.add(rawGroup);
-  rawGroup.rotation.x = -Math.PI / 2;
+  if (isZUp) rawGroup.rotation.x = -Math.PI / 2;
   root.updateMatrixWorld(true);
 
   const box = new THREE.Box3().setFromObject(root);
@@ -695,7 +1040,7 @@ function loadMeshFromBuffer(buffer: ArrayBuffer, fileName: string, fileSize: num
   currentBounds = new THREE.Box3().setFromObject(root);
 
   // Scale grid & axes to match model scale
-  const maxDim = Math.max(rawSize.x, rawSize.y, rawSize.z, 10);
+  const maxDim = Math.max(currentRawSize.x, currentRawSize.y, currentRawSize.z, 10);
   const gridScale = Math.max(0.25, (maxDim * 2.4) / 220);
   gridHelper.scale.set(gridScale, 1, gridScale);
   axesHelper.scale.setScalar(Math.max(0.2, (maxDim * 0.45) / 60));
@@ -703,6 +1048,8 @@ function loadMeshFromBuffer(buffer: ArrayBuffer, fileName: string, fileSize: num
   rebuildPartsList();
   if (cutActive) updateSectionCut();
   applyShadingMode(currentShading);
+  updateBuildPlateView();
+  updateDimBBoxView();
   fitCameraToModel('iso');
   requestRender();
 
@@ -714,7 +1061,7 @@ function loadMeshFromBuffer(buffer: ArrayBuffer, fileName: string, fileSize: num
   fileExtEl.textContent = ext.toUpperCase();
   fileNameEl.textContent = fileName;
   filePillEl.title = fileName;
-  statSize.textContent = `${rawSize.x.toFixed(1)} × ${rawSize.y.toFixed(1)} × ${rawSize.z.toFixed(1)}`;
+  statSize.textContent = `${currentRawSize.x.toFixed(1)} × ${currentRawSize.y.toFixed(1)} × ${currentRawSize.z.toFixed(1)}`;
   statVol.textContent = volCm3 >= 0.05 ? `${volCm3.toFixed(1)} cm³ · ~${plaGrams.toFixed(1)} g` : '—';
   statTris.textContent = Math.round(triangles).toLocaleString();
   statParts.textContent = String(parts);
@@ -725,7 +1072,7 @@ async function loadLocalBrowserFile(file: File) {
   setLoading(true, `Loading ${file.name}...`);
   try {
     const buffer = await file.arrayBuffer();
-    loadMeshFromBuffer(buffer, file.name, file.size);
+    await loadMeshFromBuffer(buffer, file.name, file.size);
   } catch (err) {
     showToast(`Failed to load ${file.name}: ${err instanceof Error ? err.message : String(err)}`);
   } finally {
@@ -795,7 +1142,7 @@ async function loadFromDiskViaMcp(filePath: string) {
 
     setLoading(true, `Parsing ${fileName}...`);
     await new Promise((r) => requestAnimationFrame(r));
-    loadMeshFromBuffer(merged.buffer, fileName, totalSize);
+    await loadMeshFromBuffer(merged.buffer, fileName, totalSize);
     browserPanel.classList.add('hidden');
   } catch (err) {
     showToast(err instanceof Error ? err.message : String(err));
@@ -929,7 +1276,7 @@ if (vscodeApi) {
           throw new Error('No file source provided by editor.');
         }
         await new Promise((r) => requestAnimationFrame(r));
-        loadMeshFromBuffer(buffer, msg.fileName, msg.fileSize ?? buffer.byteLength);
+        await loadMeshFromBuffer(buffer, msg.fileName, msg.fileSize ?? buffer.byteLength);
       } catch (err) {
         if (msg.fileUrl && !msg.bytes && !msg.base64) {
           requestingFallback = true;
@@ -1020,7 +1367,7 @@ pathForm.addEventListener('submit', (e) => {
   e.preventDefault();
   const val = pathInput.value.trim();
   if (!val) return;
-  if (/\.(stl|3mf)$/i.test(val.replace(/^["']|["']$/g, ''))) {
+  if (/\.(stl|3mf|obj|ply|glb|gltf)$/i.test(val.replace(/^["']|["']$/g, ''))) {
     void loadFromDiskViaMcp(val);
   } else {
     void browseDirViaMcp(val);
@@ -1034,10 +1381,62 @@ document.querySelectorAll('.seg-btn[data-mode]').forEach((btn) => {
   });
 });
 
+// Sharp CAD Edges toggle
+btnEdges.addEventListener('click', () => {
+  showSharpEdges = !showSharpEdges;
+  btnEdges.classList.toggle('active', showSharpEdges);
+  rebuildSharpEdges();
+  requestRender();
+});
+
+// Orthographic / Perspective toggle
+btnOrtho.addEventListener('click', () => toggleOrthoCamera());
+
+// Print & CAD Inspector drawer toggle
+function toggleToolsPanel(forceOpen?: boolean) {
+  const willOpen = forceOpen ?? toolsPanel.classList.contains('hidden');
+  toolsPanel.classList.toggle('hidden', !willOpen);
+  btnTools.classList.toggle('active', willOpen);
+  if (willOpen) {
+    partsPanel.classList.add('hidden');
+    btnParts.classList.remove('active');
+  }
+}
+btnTools.addEventListener('click', () => toggleToolsPanel());
+btnToolsClose.addEventListener('click', () => toggleToolsPanel(false));
+
+chkOverhang.addEventListener('change', () => updateOverhangView());
+selOverhangAngle.addEventListener('change', () => {
+  if (chkOverhang.checked) updateOverhangView();
+});
+selPlate.addEventListener('change', () => updateBuildPlateView());
+chkBbox.addEventListener('change', () => updateDimBBoxView());
+
+btnCompareLoad.addEventListener('click', () => compareInput.click());
+compareInput.addEventListener('change', () => {
+  const file = compareInput.files?.[0];
+  if (file) {
+    void loadCompareFile(file);
+    compareInput.value = '';
+  }
+});
+btnCompareClear.addEventListener('click', () => clearCompareOverlay());
+btnMeshCheck.addEventListener('click', () => runMeshDiagnostics());
+
 // Measure tool listeners
 btnMeasure.addEventListener('click', () => setMeasureMode(!isMeasuring));
 btnMeasureClear.addEventListener('click', () => clearMeasurement());
 btnMeasureClose.addEventListener('click', () => setMeasureMode(false));
+
+document.querySelectorAll('.measure-mode-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    measureMode = ((btn as HTMLElement).dataset.mmode as 'dist' | 'circle') || 'dist';
+    document.querySelectorAll('.measure-mode-btn').forEach((b) => {
+      b.classList.toggle('active', (b as HTMLElement).dataset.mmode === measureMode);
+    });
+    clearMeasurement();
+  });
+});
 
 renderer.domElement.addEventListener('pointerdown', (e) => {
   pointerDownPos = { x: e.clientX, y: e.clientY };
@@ -1052,12 +1451,13 @@ renderer.domElement.addEventListener('pointerup', (e) => {
     ((e.clientX - rect.left) / rect.width) * 2 - 1,
     -((e.clientY - rect.top) / rect.height) * 2 + 1,
   );
-  raycaster.setFromCamera(ndc, camera);
-  const visibleMeshes = modelMeshes.filter((m) => m.visible);
-  const hits = raycaster.intersectObjects(visibleMeshes, false);
+  raycaster.setFromCamera(ndc, activeCamera);
+  const targets = overhangGroup ? (overhangGroup.children as THREE.Mesh[]) : modelMeshes.filter((m) => m.visible);
+  const hits = raycaster.intersectObjects(targets, false);
   if (hits.length === 0) return;
 
-  if (measurePoints.length >= 2) measurePoints.length = 0;
+  const maxPts = measureMode === 'circle' ? 3 : 2;
+  if (measurePoints.length >= maxPts) measurePoints.length = 0;
   measurePoints.push(hits[0].point.clone());
   updateMeasurementVisuals();
 });
@@ -1180,6 +1580,15 @@ window.addEventListener('keydown', (e) => {
       if (isMeasuring) setMeasureMode(false);
       else if (cutActive) setCutMode(false);
       break;
+    case 'e':
+      btnEdges.click();
+      break;
+    case 'o':
+      toggleOrthoCamera();
+      break;
+    case 't':
+      toggleToolsPanel();
+      break;
     case 'm':
       setMeasureMode(!isMeasuring);
       break;
@@ -1270,7 +1679,7 @@ function renderFrame() {
   isRendering = true;
   const t0 = performance.now();
   const moved = controls.update();
-  renderer.render(scene, camera);
+  renderer.render(scene, activeCamera);
   lastFrameMs = performance.now() - t0;
   isRendering = false;
 
@@ -1316,8 +1725,13 @@ controls.addEventListener('change', requestRender);
 const resizeObserver = new ResizeObserver(() => {
   const w = Math.max(1, viewport.clientWidth);
   const h = Math.max(1, viewport.clientHeight);
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
+  const aspect = w / h;
+  perspCamera.aspect = aspect;
+  perspCamera.updateProjectionMatrix();
+  const halfH = (orthoCamera.top - orthoCamera.bottom) / 2;
+  orthoCamera.left = -halfH * aspect;
+  orthoCamera.right = halfH * aspect;
+  orthoCamera.updateProjectionMatrix();
   renderer.setSize(w, h);
   requestRender();
 });

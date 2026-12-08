@@ -11,7 +11,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const APP_URI = 'ui://mesh-viewer/app.html';
-const SUPPORTED_EXTS = new Set(['.stl', '.3mf']);
+const SUPPORTED_EXTS = new Set(['.stl', '.3mf', '.obj', '.ply', '.glb', '.gltf']);
 const DEFAULT_CHUNK_SIZE = 4 * 1024 * 1024; // 4 MiB chunks
 const MAX_CHUNK_SIZE = 8 * 1024 * 1024;
 

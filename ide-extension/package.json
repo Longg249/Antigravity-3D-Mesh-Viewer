@@ -1,8 +1,8 @@
 {
   "name": "mesh-viewer-ide",
-  "displayName": "3D Mesh Viewer (.3mf / .stl)",
-  "description": "Open .3mf and .stl files directly in the center editor tab with smooth orbit rotate, zoom, pan, shading modes, and model inspection.",
-  "version": "1.1.1",
+  "displayName": "3D Mesh Viewer (.3mf / .stl / .obj / .ply / .glb)",
+  "description": "Fast interactive 3D CAD & Print viewer for .3mf, .stl, .obj, .ply, .glb, and .gltf files inside Antigravity IDE.",
+  "version": "2.0.0",
   "publisher": "local",
   "engines": {
     "vscode": "^1.85.0"
@@ -24,7 +24,15 @@
           { "filenamePattern": "*.stl" },
           { "filenamePattern": "*.STL" },
           { "filenamePattern": "*.3mf" },
-          { "filenamePattern": "*.3MF" }
+          { "filenamePattern": "*.3MF" },
+          { "filenamePattern": "*.obj" },
+          { "filenamePattern": "*.OBJ" },
+          { "filenamePattern": "*.ply" },
+          { "filenamePattern": "*.PLY" },
+          { "filenamePattern": "*.glb" },
+          { "filenamePattern": "*.GLB" },
+          { "filenamePattern": "*.gltf" },
+          { "filenamePattern": "*.GLTF" }
         ],
         "priority": "default"
       }
