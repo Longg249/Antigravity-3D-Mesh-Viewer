@@ -1,69 +1,92 @@
-# Antigravity 3D Mesh Viewer (`.3mf` / `.stl` / `.obj` / `.ply` / `.glb`)
+<div align="center">
 
-Trình xem & kiểm tra mô hình 3D chuẩn CAD / In 3D tốc độ cao cho các định dạng **`.3mf`, `.stl`, `.obj`, `.ply`, `.glb`, `.gltf`**, tích hợp trực tiếp vào **Google Antigravity** (hỗ trợ cả **tab giữa của Antigravity IDE** lẫn **Plugin MCP App** trên sidebar / side pane).
+# Antigravity 3D Mesh Viewer
 
----
+**Blazing-fast, native 3D CAD & Print Inspector for `.3mf`, `.stl`, `.obj`, `.ply`, `.glb`, and `.gltf` right inside Google Antigravity.**
 
-## Tính năng nổi bật
+[![Latest Release](https://img.shields.io/github/v/release/Longg249/Antigravity-3D-Mesh-Viewer?style=flat-square&color=3b82f6)](https://github.com/Longg249/Antigravity-3D-Mesh-Viewer/releases)
+[![GitHub Stars](https://img.shields.io/github/stars/Longg249/Antigravity-3D-Mesh-Viewer?style=flat-square&color=f59e0b)](https://github.com/Longg249/Antigravity-3D-Mesh-Viewer/stargazers)
+[![License: MIT](https://img.shields.io/badge/License-MIT-22c55e?style=flat-square)](./LICENSE)
+[![Formats](https://img.shields.io/badge/Formats-3MF%20%7C%20STL%20%7C%20OBJ%20%7C%20PLY%20%7C%20GLB-6366f1?style=flat-square)](#features)
 
-- **Mở trực tiếp trong tab giữa Antigravity IDE**:
-  - Nhấn thẳng vào bất kỳ file `.3mf` hoặc `.stl` nào trong **Explorer**, **cửa sổ Chat**, hoặc `Ctrl+Click` từ **Terminal** là mở ngay trình xem 3D ở tab giữa.
-  - Tự động reload model khi file trên ổ cứng thay đổi; giữ nguyên góc xoay khi chuyển qua lại giữa các tab.
-- **Tích hợp sẵn Antigravity Plugin (MCP App)**:
-  - Mở nhanh từ **Sidebar bên trái** (**3D Viewer**), nút **`+`** ở side pane, hoặc yêu cầu trực tiếp trong khung chat.
-  - Hỗ trợ kéo thả (Drag & Drop), chọn file cục bộ và duyệt nhanh thư mục.
-- **Tốc độ mở file cực nhanh (Custom Zero-DOM Parser)**:
-  - **`.stl`**: Hỗ trợ cả Binary & ASCII (xử lý tốt cả file Binary STL có header `"solid "` hoặc dư byte padding cuối file). Parse 200.000 tam giác chỉ ~20 ms.
-  - **`.3mf`**: Hỗ trợ chuẩn 3MF + **3MF Production Extension** (Bambu Studio, OrcaSlicer, MakerWorld, PrusaSlicer với các part rời `p:path`), namespace XML, ma trận biến đổi và bảng màu vật liệu. Tự động lọc ZIP bỏ qua ảnh preview/gcode thừa để mở tức thì.
-- **Xoay/zoom mượt 60 FPS**:
-  - Render theo nhu cầu (0% GPU khi đứng yên), không dùng `backdrop-filter`, tối ưu backface culling và tự động giảm độ phân giải tạm khi xoay file siêu nặng rồi trả lại nét căng khi thả chuột.
-- **Bộ công cụ kiểm tra chuẩn CAD / In 3D (v2.0.0)**:
-  - **Vẽ cạnh sắc chuẩn CAD (`E`)**: Tô đường viền góc cạnh sắc (> 25°) lên bề mặt khối giống SolidWorks / Fusion 360.
-  - **Chiếu song song Orthographic (`O`)**: Chuyển mượt giữa *Perspective* và *Orthographic* (không méo phối cảnh).
-  - **Đo khoảng cách 2 điểm & Đường kính lỗ 3 điểm (`M`)**: Hỗ trợ cả đo khoảng cách `d (mm)` (`ΔX · ΔY · ΔZ`) lẫn chấm 3 điểm trên miệng lỗ để tính **đường kính `Ø (mm)`** và bán kính `R`.
-  - **So sánh 2 file chồng lên nhau (`Inspect → Compare Overlay`)**: Tải thêm file bản cũ/bản mới để chồng 2 màu (Cyan vs Orange bán trong suốt) kèm chênh lệch `ΔX · ΔY · ΔZ (mm)`.
-  - **Phân tích in 3D (`Inspect`)**:
-    - **Overhang Alert**: Tự tô đỏ các vùng nghiêng quá ngưỡng (`35° / 45° / 50° / 60°`) cần support và báo `%` diện tích.
-    - **Khung bàn in**: Chọn sẵn **Bambu A1 / P1S / X1C (256×256)**, **Bambu A1 mini (180×180)**, **Ender 3 / Prusa (220×220)**, **Voron 300** và tự cảnh báo nếu model vượt khổ.
-    - **3D Dimensioned Bounding Box**: Khung bao quanh kèm nhãn kích thước `X / Y / Z (mm)` trực tiếp trên 3 cạnh.
-    - **Mesh Diagnostics**: Kiểm tra độ kín nước (Watertight), cạnh hở (Open edges), cạnh Non-manifold và tô đỏ vị trí lỗi trực tiếp trên model.
-  - **Cắt mặt cắt (`C`)**: Thanh trượt cắt theo trục `Z / X / Y` hiển thị cao độ thực (`mm`) và nút **Flip** lật chiều cắt.
-  - **Quản lý chi tiết — Parts (`P`)**: Xem danh sách từng part trong file `.3mf`, ẩn/hiện từng part hoặc nhấn vào để zoom thẳng tới chi tiết đó.
-  - **Thống kê thực tế**: Kích thước `X × Y × Z (mm)`, thể tích (`cm³`), trọng lượng nhựa **PLA (`~g`)**, số tam giác, số part và thời gian parse.
-  - **Chế độ hiển thị linh hoạt**: `Solid`, `Wire`, `Both`, `X-Ray`, chuyển nhanh **CAD Flat / Smooth (`N`)**, nền **Sáng / Tối (`B`)** và xuất ảnh **PNG**.
+**English** · [Tiếng Việt](./README.vi.md)
+
+</div>
 
 ---
 
-## Thao tác & Phím tắt
+<!-- Tip: Drop a 15s demo GIF/video right here (e.g. ![Demo](./assets/demo.gif)) to boost stars! -->
 
-| Thao tác / Phím | Chức năng |
+## Why?
+
+Opening a heavy slicer just to check a hole diameter, inspect an overhang, or compare two iterations of a `.3mf` / `.stl` part breaks your flow. **Antigravity 3D Mesh Viewer** opens 3D models **instantly inside your center editor tab** (or Antigravity side pane) — click any file in Explorer, Chat, or Terminal and inspect it at 60 FPS.
+
+## Features
+
+- **Native Center-Tab Editor (Antigravity IDE / VS Code)**:
+  - Click any `.3mf`, `.stl`, `.obj`, `.ply`, `.glb`, or `.gltf` in **Explorer**, **Chat links**, or **Terminal (`Ctrl+Click`)** to open directly in the center tab.
+  - Auto-reloads when the file changes on disk; preserves camera state when switching tabs.
+- **Native Antigravity MCP App Plugin**:
+  - Open from the left **Sidebar (`3D Viewer`)**, side pane **`+`** menu, or ask the agent to open a path.
+  - Supports Drag & Drop, local file picker, and chunked disk browsing.
+- **Zero-DOM Ultra-Fast Parsers**:
+  - **`.stl`**: Binary & ASCII (handles malformed `"solid "` binary headers & trailing padding bytes). Parses **200,000 triangles in ~19 ms**.
+  - **`.3mf`**: Standard 3MF + **3MF Production Extension** (Bambu Studio, OrcaSlicer, MakerWorld, PrusaSlicer external `p:path` `.model` parts), XML namespaces, transforms, and material color groups. Filters ZIP entries to only decompress `.model` files (skipping heavy preview PNGs & gcode).
+  - **`.obj` / `.ply` / `.glb` / `.gltf`**: Built-in support out of the box.
+- **60 FPS CAD Viewport**:
+  - On-demand rendering (0% idle GPU), opaque WebGL swapchain, hardware backface culling, and adaptive drag resolution for massive meshes.
+- **CAD & 3D Printing Inspection Toolkit**:
+  - **CAD Sharp Edges (`E`)**: SolidWorks / Fusion-style crease lines (> 25°).
+  - **Orthographic / Perspective (`O`)**: Seamless toggle with zero camera jump for distortion-free alignment checks.
+  - **2-Point Distance & 3-Point Circle `Ø` (`M`)**: Measure exact 3D distance `d (mm)` + `ΔX · ΔY · ΔZ`, or click 3 points on a hole/arc to compute **diameter `Ø (mm)`** and radius `R`.
+  - **Compare / Diff Overlay (`Inspect → Load 2nd`)**: Overlay two model versions in translucent Cyan vs Orange with live `ΔX · ΔY · ΔZ (mm)` deltas.
+  - **Overhang Alert (`Inspect`)**: Highlights downward faces exceeding `35° / 45° / 50° / 60°` in red with `%` surface area.
+  - **Build Plate Presets (`Inspect`)**: **Bambu A1 / P1S / X1C (256×256)**, **Bambu A1 mini (180×180)**, **Ender 3 / Prusa (220×220)**, **Voron 300** with automatic **Fits ✓ / Exceeds ⚠** check.
+  - **3D Dimensioned Bounding Box (`Inspect`)**: Live `X / Y / Z (mm)` labels on all 3 edges.
+  - **Mesh Diagnostics (`Inspect → Run Check`)**: Checks watertightness, open boundary edges, non-manifold edges, degenerate triangles, and highlights open edges directly in 3D.
+  - **Section Cut (`C`)**: Interactive `Z / X / Y` cross-section slider with live `mm` height and `Flip`.
+  - **Parts Inspector (`P`)**: List, show/hide, and focus individual parts in multi-object `.3mf` plates.
+  - **HUD & Utilities**: `X × Y × Z (mm)`, volume (`cm³`), estimated **PLA weight (`~g`)**, `Solid / Wire / Both / X-Ray`, `Flat / Smooth` (`N`), **Light / Dark background (`B`)**, and **PNG Snapshot**.
+
+---
+
+## Performance Benchmark
+
+| Test File | Size | Parse Time |
+| --- | --- | --- |
+| Binary STL (200,000 triangles) | 9.5 MB | **~19 ms** |
+| 3MF (200,000 triangles, 13.2 MB XML) | 1.5 MB zip | **~560 ms** |
+
+---
+
+## Controls & Shortcuts
+
+| Control / Key | Action |
 | --- | --- |
-| **Chuột trái + kéo** | Xoay mô hình (Orbit) |
-| **Cuộn chuột** | Phóng to / Thu nhỏ (Zoom) |
-| **Chuột phải + kéo** | Di chuyển khung nhìn (Pan) |
-| **`E`** | Bật / tắt vẽ cạnh sắc chuẩn CAD (Sharp Edges) |
-| **`O`** | Chuyển chế độ camera Orthographic / Perspective |
-| **`T`** | Mở / đóng bảng **Inspect** (Overhang, Bàn in, So sánh, BBox 3D, Mesh Check) |
-| **`M`** | Bật / tắt đo khoảng cách 2 điểm & đường kính lỗ `Ø` 3 điểm |
-| **`C`** | Bật / tắt cắt mặt cắt (Section Cut) |
-| **`P`** | Mở / đóng danh sách chi tiết (Parts) |
-| **`B`** | Chuyển nền Sáng / Tối (Light / Dark) |
-| **`N`** | Chuyển chế độ bóng CAD `Flat` / `Smooth` |
-| **`S` / `W` / `X`** | Chế độ `Solid` / `Wireframe` / `X-Ray` |
-| **`G` / `A`** | Bật / tắt lưới build plate / trục tọa độ XYZ |
-| **`Space`** | Bật / tắt tự động xoay |
-| **`R` hoặc `F`** | Căn giữa / Reset góc nhìn |
-| **`1` – `7`** | Góc nhìn nhanh: `Iso`, `Front`, `Back`, `Left`, `Right`, `Top`, `Bottom` |
-| **`Ctrl + O`** | Mở file `.3mf` / `.stl` từ máy |
-| **`Esc`** | Thoát chế độ Đo / Cắt mặt cắt |
+| **Left-drag / Scroll / Right-drag** | Orbit / Zoom / Pan |
+| **`E`** | Toggle CAD Sharp Edges |
+| **`O`** | Toggle Orthographic / Perspective camera |
+| **`T`** | Toggle **Inspect** drawer (Overhang, Build Plate, Compare, 3D BBox, Mesh Check) |
+| **`M`** | Toggle Measure (`2pt Dist` / `3pt Ø`) |
+| **`C`** | Toggle Section Cut (`Z / X / Y`) |
+| **`P`** | Toggle Parts Inspector |
+| **`B`** | Toggle Light / Dark background |
+| **`N`** | Toggle CAD `Flat` / `Smooth` shading |
+| **`S` / `W` / `X`** | `Solid` / `Wireframe` / `X-Ray` |
+| **`G` / `A`** | Toggle Build Grid / XYZ Axes |
+| **`Space`** | Toggle Auto-rotate |
+| **`R` or `F`** | Fit / Reset camera |
+| **`1` – `7`** | Camera presets (`Iso`, `Front`, `Back`, `Left`, `Right`, `Top`, `Bottom`) |
+| **`Ctrl + O`** | Open local 3D file |
+| **`Esc`** | Exit Measure / Section Cut |
 
 ---
 
-## Cài đặt nhanh
+## Quick Install
 
-Tải mã nguồn hoặc bản đóng gói mới nhất tại trang **[GitHub Releases](https://github.com/Longg249/Antigravity-3D-Mesh-Viewer/releases)**.
+Download the latest release from **[GitHub Releases](https://github.com/Longg249/Antigravity-3D-Mesh-Viewer/releases)** or clone this repo:
 
-### Cài 1-click (khuyên dùng)
+### 1-Click Install
 
 **Windows (PowerShell):**
 ```powershell
@@ -75,42 +98,38 @@ Tải mã nguồn hoặc bản đóng gói mới nhất tại trang **[GitHub Re
 chmod +x install.sh && ./install.sh
 ```
 
-> Sau khi cài xong, tắt mở lại **Antigravity IDE** 1 lần để nạp extension tab giữa.
+> Restart **Antigravity IDE** once after installing to activate the center-tab custom editor.
 
-### Cài thủ công
+### Manual Install
 
-1. **Extension mở tab giữa cho Antigravity IDE (`.vsix`)**:
+1. **Antigravity IDE Center-Tab Extension (`.vsix`)**:
    ```bash
    antigravity-ide --install-extension release/local.mesh-viewer-ide-2.0.0.vsix --force
    ```
-   Hoặc trong Antigravity IDE: mở mục **Extensions** (`Ctrl+Shift+X`) → biểu tượng `...` → **Install from VSIX...** → chọn file `.vsix` trong thư mục `release/`.
+   Or in IDE: **Extensions** (`Ctrl+Shift+X`) → `...` → **Install from VSIX...**
 
-2. **Plugin MCP App cho Antigravity**:
-   Giải nén `release/mesh-viewer-plugin-2.0.0.zip` vào thư mục:
+2. **Antigravity MCP App Plugin**:
+   Extract `release/mesh-viewer-plugin-2.0.0.zip` to:
    - **Windows**: `%USERPROFILE%\.gemini\config\plugins\mesh-viewer\`
    - **macOS / Linux**: `~/.gemini/config/plugins/mesh-viewer/`
 
-   Antigravity sẽ tự nhận diện plugin ngay mà không cần khởi động lại.
-
 ---
 
-## Build từ mã nguồn (dành cho lập trình viên)
+## Build from Source
 
-Yêu cầu **Node.js 20+**.
+Requires **Node.js 20+**.
 
 ```bash
 npm install
-npm run build                 # Build dist/app.html (single-file UI) và dist/server.mjs (MCP server)
-node scripts/pack-vsix.mjs    # Đóng gói file .vsix trong thư mục dist/
+npm run build                 # Builds dist/app.html (single-file UI) and dist/server.mjs (MCP server)
+node scripts/pack-vsix.mjs    # Packages dist/local.mesh-viewer-ide-<version>.vsix
 ```
 
-Chạy bộ test & benchmark parser:
+Run parser tests & benchmarks:
 ```bash
 node --experimental-strip-types scripts/test-parsers.mjs
 ```
 
----
+## License
 
-## Giấy phép
-
-Phát hành theo giấy phép **MIT** — xem chi tiết tại [LICENSE](./LICENSE).
+MIT — see [LICENSE](./LICENSE).
